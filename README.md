@@ -6,7 +6,7 @@ Built by a logistics professional with more than seven years of experience in in
 
 [Run the planner locally](#run-the-planner) · [License](LICENSE) · [Report an issue](https://github.com/Cmphl/loadnado-public/issues)
 
-> **Screenshot placeholder · Planning workspace:** Show a partially loaded trailer in 2D, with some cargo still in staging. Keep the floor and cube utilization readouts visible so readers can see what changes as cargo is placed.
+![Trailer plan in staging](image.png)
 
 ## What teams can do with Loadnado
 
@@ -22,11 +22,11 @@ Built by a logistics professional with more than seven years of experience in in
 2. **Plan and compare.** Assign cargo to equipment, try another layout, and compare utilization and estimated weights.
 3. **Share with the crew.** Save the plan and send the report or manifest that each team needs.
 
-> **Screenshot placeholder · Intake review:** Show a synthetic Excel or CSV packing list in the review panel, with column mapping, units, and editable quantities visible.
+![Packing list review with intake preview](image2.png)
 
-> **Screenshot placeholder · Layout comparison:** Show two layouts for the same synthetic shipment. Include the actual equipment and floor/cube measurements shown by the app so readers can see what changed.
+![Showing two layouts with different utilization](image3.png)
 
-> **Screenshot placeholder · 3D and loading report:** Show the final isometric view next to its printable crew report. Use matching group colors and labels so a reader can trace each shipment from the plan to the loading instructions.
+![Loading report example](image4.png)
 
 ## Run the planner
 

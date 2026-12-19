@@ -4,7 +4,7 @@
 
 Built by a logistics professional with more than seven years of experience in international and domestic logistics and transportation, and shaped by feedback from colleagues in the international shipping community.
 
-[Run the planner locally](#run-the-planner) · [License](LICENSE) · [Report an issue](https://github.com/Cmphl/loadnado-public/issues)
+[Run the planner locally](#run-the-planner) · [License](LICENSE) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/Cmphl/loadnado-public/issues)
 
 ![Trailer plan in staging](image.png)
 
@@ -27,6 +27,17 @@ Built by a logistics professional with more than seven years of experience in in
 ![Showing two layouts with different utilization](image3.png)
 
 ![Loading report example](image4.png)
+
+## Auto-pack options
+
+In the trailer workspace, add cargo to staging and select **Auto-pack…** to propose a layout. You can review the results, move pieces by hand, or undo the entire pack as one step.
+
+- **Where to pack:** Use the active trailer, all existing trailers, or **All + auto-add** to create more equipment from the types you select.
+- **What to pack:** Choose cargo groups. Keep groups whole, or let them split across trailers when that fills the available space better. Packing loose cartons is optional.
+- **How to fill:** Fill earlier trailers first, or distribute cargo more evenly. Set a cube fill ceiling per trailer.
+- **How to arrange:** Choose **Compact**, **Concentrate to nose**, or **Balance CoG**. You can also favor larger pieces at the nose or tail, add spacing between pallets, and keep the no-crush rule on. Review estimated weights and actual equipment limits before using the result. The weight-cap override is available for deliberate exceptions, not a compliance check.
+
+In the pallet workspace, **Auto-pack** builds pallets from staged cartons. Choose the pallet type and groups, set the total pallet height and carton spacing, and decide whether to add more pallets. The stack preview shows how spreading cartons across pallets can change the load height.
 
 ## Run the planner
 

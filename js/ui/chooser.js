@@ -27,7 +27,7 @@ function rel(iso) {
 }
 
 /**
- * @param {{onOpenRecent:(id)=>Promise<bool>, onNew:()=>Promise<any>, onOpenFile:()=>Promise<bool>, onOpenFolder?:()=>Promise<bool>}} handlers
+ * @param {{onOpenRecent:(id)=>Promise<bool>, onNew:()=>Promise<any>, onOpenFile:()=>Promise<bool>, onOpenFolder?:()=>Promise<bool>, onChangelog:()=>Promise<void>}} handlers
  * @returns {{open:()=>Promise<void>, close:()=>void}}
  */
 export function mountChooser(handlers) {
@@ -86,6 +86,7 @@ export function mountChooser(handlers) {
         ${actions}
       </div>
       ${body}
+      <button type="button" class="foot-terms ch-changelog">Changelog</button>
     </div>`;
   }
 
@@ -108,6 +109,7 @@ export function mountChooser(handlers) {
   }
 
   function wire() {
+    back.querySelector('.ch-changelog').addEventListener('click', handlers.onChangelog);
     back.querySelectorAll('.ch-btn').forEach((b) => b.addEventListener('click', () => {
       const act = b.dataset.act;
       if (act === 'new') run(handlers.onNew);
@@ -129,7 +131,7 @@ export function mountChooser(handlers) {
   }
 
   function onKey(e) {
-    if (!back) return;
+    if (!back || document.querySelector('dialog[open]')) return;
     const files = back.querySelectorAll('.ch-file');
     if (e.key === 'Escape') { e.preventDefault(); run(handlers.onNew); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); if (files.length) setSel(sel + 1); }

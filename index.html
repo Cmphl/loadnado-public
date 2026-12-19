@@ -8,7 +8,7 @@
 </head>
 <body>
   <!-- Skeleton shell. Panes wired in build steps 2,4,6. -->
-  <header><strong>Loadnado</strong><button type="button" id="wk-hamburger" class="wk-hamburger" title="File, panels &amp; settings" aria-haspopup="true" aria-expanded="false">☰ <span class="wk-hamburger-lbl">File</span></button><button type="button" id="wk-hotkeys" class="wk-hotkeys" title="Keyboard shortcuts — view and remap">⌨ <span class="wk-hotkeys-lbl">Shortcuts</span></button><div id="doc-bar" class="doc-bar"><!-- active document: name + status chip --></div><span id="app-ver" class="app-ver"></span><div id="plan-bar" class="plan-bar"></div></header>
+  <header><strong>Loadnado</strong><button type="button" id="wk-hamburger" class="wk-hamburger" title="File, panels &amp; settings" aria-haspopup="true" aria-expanded="false">☰ <span class="wk-hamburger-lbl">File</span></button><button type="button" id="wk-hotkeys" class="wk-hotkeys" title="Keyboard shortcuts — view and remap">⌨ <span class="wk-hotkeys-lbl">Shortcuts</span></button><div id="doc-bar" class="doc-bar"><!-- active document: name + status chip --></div><span id="app-ver" class="app-ver"></span><button type="button" id="changelog-link" class="foot-terms">Changelog</button><div id="plan-bar" class="plan-bar"></div></header>
   <main class="app" id="app-main">
     <!-- Activity rail: toggles the Groups dock + the Intake/History overlays (VS Code / Figma pattern). -->
     <nav id="wk-rail" class="wk-rail" aria-label="Workspace panels"><!-- rail buttons injected --></nav>
@@ -39,6 +39,15 @@
   </main>
 
   <footer id="app-foot" class="app-foot"><!-- copyright + terms link --></footer>
+
+  <dialog id="changelog-dialog" aria-labelledby="changelog-title">
+    <h2 id="changelog-title">Changelog</h2>
+    <div class="changelog-body"></div>
+    <div class="tm-actions">
+      <a class="foot-terms" href="https://github.com/Cmphl/loadnado-public/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+      <form method="dialog"><button type="submit" class="tm-close" autofocus>Close</button></form>
+    </div>
+  </dialog>
 
   <div id="edit-dialog"><!-- edit-cargo modal --></div>
   <div id="terms-dialog"><!-- terms & license modal --></div>

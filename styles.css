@@ -912,6 +912,11 @@ main.app.wk-no-dock #dock-groups { display: none; }
 .foot-copy { color: var(--muted); }
 .foot-terms { border: none; background: none; padding: 0; color: var(--accent); cursor: pointer; font-size: 12px; text-decoration: underline; }
 .foot-terms:hover { opacity: 0.8; }
+#changelog-dialog { box-sizing: border-box; width: min(640px, 92vw); max-height: 82vh; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+#changelog-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+#changelog-dialog h2 { margin: 0 0 16px; }
+.changelog-body { line-height: 1.5; }
+.changelog-body ul { padding-inline-start: 24px; }
 .tm-backdrop { position: fixed; inset: 0; background: rgba(20,30,45,0.45); display: flex; align-items: center; justify-content: center; z-index: 70; padding: 20px; }
 .tm-backdrop[hidden] { display: none; }
 .tm-card { background: var(--panel); border-radius: 10px; width: min(720px, 94vw); max-height: 86vh; display: flex; flex-direction: column; box-shadow: 0 10px 40px rgba(0,0,0,0.28); }

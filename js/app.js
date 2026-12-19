@@ -32,6 +32,7 @@ import { mountCrewReport } from './ui/crew-report.js';
 import { mountAutopackDialog } from './ui/autopack-dialog.js';
 import { mountLabelDialog } from './ui/label-order.js';
 import { mountTerms } from './ui/terms.js';
+import { mountChangelog } from './ui/changelog.js';
 import { mountHistory } from './ui/history.js';
 import { mountWorkspaceRail } from './ui/workspace-rail.js';
 import { mountHotkeyButton } from './ui/hotkeys.js';
@@ -85,7 +86,10 @@ async function boot() {
   // Active-document controller (single doc; New/Open/Save-As guarded transitions) + its launch chooser.
   // The chooser and controller reference each other, so wire the chooser's handlers through a ref.
   let docCtl = null;
+  const openChangelog = mountChangelog(document.getElementById('changelog-dialog'));
+  document.getElementById('changelog-link').addEventListener('click', openChangelog);
   const chooser = mountChooser({
+    onChangelog: openChangelog,
     onNew: () => docCtl.newDocument(),
     onOpenRecent: (id) => docCtl.openRecent(id),
     onOpenFile: () => (fileSyncSupported() ? docCtl.openViaPicker() : Promise.resolve(false)),

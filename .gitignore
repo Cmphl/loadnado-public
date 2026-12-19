@@ -1,0 +1,23 @@
+# Dependencies — installed at build time, never committed.
+node_modules/
+
+# Build output.
+desktop/dist/
+desktop/www/
+
+.env
+.env.*
+*.pem
+*.key
+!assets/fonts/*.woff2
+
+# Editor / OS noise.
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Scratch.
+*.log
+tmp/

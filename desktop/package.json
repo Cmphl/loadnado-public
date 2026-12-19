@@ -1,0 +1,64 @@
+{
+  "name": "loadnado-public-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "author": "Victor Szeto",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Cmphl/loadnado-public.git"
+  },
+  "description": "Loadnado as a standalone desktop app (Electron). Wraps the frontend; no browser or terminal needed.",
+  "main": "main.js",
+  "scripts": {
+    "prepare-www": "node prepare.js",
+    "start": "npm run prepare-www && electron .",
+    "dist": "npm run prepare-www && electron-builder --win",
+    "dist:mac": "npm run prepare-www && electron-builder --mac",
+    "dist:all": "npm run prepare-www && electron-builder -mwl"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.loadnado.publicedition",
+    "productName": "Loadnado Public Edition",
+    "files": [
+      "main.js",
+      "preload.js",
+      "static-server.js",
+      "www/**/*"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "icon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "Loadnado-${version}-portable.exe",
+      "splashImage": "build/splash.bmp"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.png"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Utility",
+      "icon": "build/icon.png"
+    }
+  },
+  "overrides": {
+    "tar": "8.1.10",
+    "app-builder-lib": {
+      "semver": "7.8.6"
+    }
+  }
+}

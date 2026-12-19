@@ -1,0 +1,50 @@
+Loadnado — third-party notices
+==============================
+
+Loadnado is Copyright (C) 2026 Victor Szeto and licensed under the GNU Affero
+General Public License v3.0 (see LICENSE). This file lists third-party material
+redistributed with Loadnado and the terms under which it travels. It covers only
+material that ships; desktop packaging dependencies are declared in desktop/package.json.
+
+Public edition changes (2026-12-19): published a standalone source snapshot,
+removed operation-specific intake and cloud synchronization, and gave the
+public desktop edition its own version and profile.
+
+
+Trademark
+---------
+The licence covers the code, not the name. "Loadnado" and the wordmark printed
+on plans and reports are not licensed.
+
+
+IBM Plex Sans and IBM Plex Mono
+-------------------------------
+Files:    assets/fonts/ibm-plex-sans-400.woff2
+          assets/fonts/ibm-plex-sans-500.woff2
+          assets/fonts/ibm-plex-sans-600.woff2
+          assets/fonts/ibm-plex-sans-700.woff2
+          assets/fonts/ibm-plex-mono-500.woff2
+          assets/fonts/ibm-plex-mono-600.woff2
+
+Copyright (c) 2017 IBM Corp. with Reserved Font Name "Plex".
+
+Licensed under the SIL Open Font License, Version 1.1. The full licence text is
+at assets/fonts/OFL.txt and must accompany these font files wherever they are
+redistributed — including inside the packaged desktop application, which embeds
+the whole frontend.
+
+Source: https://github.com/IBM/plex
+
+
+Extreme-Point bin packing
+-------------------------
+js/core/pack/extreme-points.js implements the heuristic described in:
+
+  Crainic, T. G., Perboli, G., & Tadei, R. (2008).
+  "Extreme Point-Based Heuristics for Three-Dimensional Bin Packing."
+  INFORMS Journal on Computing, 20(3), 368-384.
+  Preprint: CIRRELT-2007-41.
+  https://www.cirrelt.ca/documentstravail/cirrelt-2007-41.pdf
+
+The implementation is original. The paper itself is not redistributed here — it
+is cited and linked, because free availability is not a licence to redistribute.

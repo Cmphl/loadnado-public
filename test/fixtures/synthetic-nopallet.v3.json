@@ -1,0 +1,22 @@
+{
+  "app": "loadnado",
+  "version": 3,
+  "items": [
+    { "id": "it_a1", "description": "Crate A", "l": 48, "w": 40, "h": 45, "weight": 300, "kind": "other", "groupId": "grp_x" },
+    { "id": "it_a2", "description": "Crate A", "l": 48, "w": 40, "h": 45, "weight": 300, "kind": "other", "groupId": "grp_x" },
+    { "id": "it_b1", "description": "Skid B", "l": 60, "w": 48, "h": 50, "weight": 500, "kind": "other", "groupId": "grp_y" }
+  ],
+  "groups": [
+    { "id": "grp_x", "label": "SHIP-1001", "color": "#b82e2e", "hatch": "diag", "pallet": false },
+    { "id": "grp_y", "label": "SHIP-1002", "color": "#2eb856", "hatch": "grid", "pallet": false }
+  ],
+  "trucks": [
+    { "id": "tk_1", "label": "53' dry van 1", "l": 636, "w": 102, "h": 110, "kind": "trailer" }
+  ],
+  "placements": [
+    { "id": "it_a1", "itemId": "it_a1", "truckId": "tk_1", "x": 0, "y": 0, "z": 0, "rot": 0 },
+    { "id": "it_b1", "itemId": "it_b1", "truckId": "tk_1", "x": 60, "y": 0, "z": 0, "rot": 0 }
+  ],
+  "activeTruckId": "tk_1",
+  "groupingProfile": { "tier1Label": "Group", "tier2Label": "Sub-group", "tier1Enabled": true }
+}

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#22364a"/>
+      <stop offset="1" stop-color="#121c27"/>
+    </linearGradient>
+    <linearGradient id="fn" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.55" stop-color="#cfe2f6"/>
+      <stop offset="1" stop-color="#5f9fe0"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="256" height="256" rx="56" fill="url(#bg)"/>
+  <!-- funnel: bands tapering to the deck, leaning like a real funnel cloud -->
+  <g fill="url(#fn)">
+    <rect x="40"  y="52"  width="176" height="21" rx="10.5"/>
+    <rect x="55"  y="86"  width="146" height="20" rx="10"/>
+    <rect x="74"  y="119" width="112" height="19" rx="9.5"/>
+    <rect x="95"  y="151" width="74"  height="18" rx="9"/>
+    <rect x="114" y="182" width="40"  height="17" rx="8.5"/>
+  </g>
+  <!-- the deck it touches down on -->
+  <rect x="34" y="212" width="188" height="12" rx="6" fill="#5f9fe0" opacity="0.55"/>
+</svg>

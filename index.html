@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Loadnado</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <!-- Skeleton shell. Panes wired in build steps 2,4,6. -->
+  <header><strong>Loadnado</strong><button type="button" id="wk-hamburger" class="wk-hamburger" title="File, panels &amp; settings" aria-haspopup="true" aria-expanded="false">☰ <span class="wk-hamburger-lbl">File</span></button><button type="button" id="wk-hotkeys" class="wk-hotkeys" title="Keyboard shortcuts — view and remap">⌨ <span class="wk-hotkeys-lbl">Shortcuts</span></button><div id="doc-bar" class="doc-bar"><!-- active document: name + status chip --></div><span id="app-ver" class="app-ver"></span><div id="plan-bar" class="plan-bar"></div></header>
+  <main class="app" id="app-main">
+    <!-- Activity rail: toggles the Groups dock + the Intake/History overlays (VS Code / Figma pattern). -->
+    <nav id="wk-rail" class="wk-rail" aria-label="Workspace panels"><!-- rail buttons injected --></nav>
+    <!-- Groups DOCK: shrinks the canvas (open during work). Groups list + lifecycle + detailed tools. -->
+    <aside class="app-left" id="dock-groups">
+      <section id="manifest-table"><!-- Groups: two-line rows + per-piece expand + menu --></section>
+      <section id="standby"><!-- cargo lifecycle: standby + shipped split-count panel --></section>
+    </aside>
+    <!-- Right column: canvas + interaction, scrolls normally. -->
+    <div class="app-right">
+      <section id="trucks"><!-- truck tabs + toolbar --></section>
+      <section id="staging"><!-- unplaced items, drag source --></section>
+      <section id="views"><!-- one editable 2D + iso card per trailer, stacked --></section>
+      <section id="manifest"><!-- per-trailer manifest + weights --></section>
+    </div>
+    <!-- OVERLAYS: float over the canvas (do NOT shrink it) — opened briefly, give the width back. -->
+    <!-- Intake = ALL of intake in one place: manual entry (detailed fields) + paste/Excel/AI. The
+         importer's Expand enlarges the whole stack, so the manual fields are in the expanded window too. -->
+    <div id="ov-intake" class="wk-ov" hidden>
+      <div class="wk-ov-stack">
+        <section id="entry"><!-- manual entry form (detailed input fields) --></section>
+        <section id="import"><!-- paste / Excel / AI intake + review --></section>
+      </div>
+    </div>
+    <div id="ov-history" class="wk-ov" hidden>
+      <section id="history"><!-- change history + undo --></section>
+    </div>
+  </main>
+
+  <footer id="app-foot" class="app-foot"><!-- copyright + terms link --></footer>
+
+  <div id="edit-dialog"><!-- edit-cargo modal --></div>
+  <div id="terms-dialog"><!-- terms & license modal --></div>
+  <div id="report-dialog"><!-- printable loading report --></div>
+  <div id="crew-report-dialog"><!-- crew-facing sequence cards + door poster --></div>
+  <div id="autopack-dialog"><!-- auto-pack options modal --></div>
+  <div id="label-dialog"><!-- label-order modal --></div>
+
+  <!-- App-wide settings (opened from the header ☰ menu). Standalone popup; home for future options. -->
+  <div id="settings-modal" class="set-back" hidden>
+    <div class="set-card" role="dialog" aria-label="Settings">
+      <div class="set-head"><h3 class="set-title">Settings</h3><button type="button" class="set-close" aria-label="Close">✕</button></div>
+      <div class="set-body">
+        <section id="ai-settings"><!-- OpenAI key + model config (moved here from Detailed entry) --></section>
+        <section id="equipment-settings"><!-- editable per-equipment gross weight limit table --></section>
+        <section id="beta-settings"><!-- opt-in switches for unfinished features (ui/beta.js) --></section>
+      </div>
+    </div>
+  </div>
+  <!-- Vestigial: live group verification is disabled in the UI but kept mounted for future use. -->
+  <div id="vestigial" hidden><section id="verify"></section></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

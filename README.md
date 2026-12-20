@@ -2,7 +2,7 @@
 
 **See what fits before loading starts.** Loadnado is an open-source 2D cargo load planner for freight forwarders, dispatchers, and warehouse teams. Plan across trucks, trailers, and containers, check how much space you're using, and give the loading crew a plan they can follow.
 
-Built by a logistics professional with more than seven years of experience in international and domestic logistics and transportation, and shaped by feedback from colleagues in the international shipping community.
+Built by [Victor Szeto](https://www.linkedin.com/in/victor-szeto-162a89260/), a logistics professional with more than seven years of experience in international and domestic logistics and transportation. Shaped by feedback from colleagues in the international shipping community.
 
 **[Open Loadnado](https://loadnado.com/)** · [Run locally](#run-the-planner) · [License](LICENSE) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/Cmphl/loadnado-public/issues)
 

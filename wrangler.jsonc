@@ -1,0 +1,11 @@
+{
+  "name": "loadnado",
+  "compatibility_date": "2026-12-19",
+  // Keep the default URL disabled; attach the production domain in Cloudflare.
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./web-dist",
+    "not_found_handling": "404-page"
+  }
+}

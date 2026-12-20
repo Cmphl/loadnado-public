@@ -48,7 +48,11 @@ async function createWindow() {
   win.loadURL(`http://127.0.0.1:${port}/`);
 
   // Open target=_blank / external links in the real browser, not a new Electron window.
-  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    const project = 'https://github.com/Cmphl/loadnado-public';
+    if (url === project || url.startsWith(project + '/')) shell.openExternal(url);
+    return { action: 'deny' };
+  });
 }
 
 // Single-instance lock: a second launch would otherwise start a second server on a fall-back

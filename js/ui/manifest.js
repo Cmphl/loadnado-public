@@ -14,6 +14,8 @@ import { axleLoads, utilization, centerOfGravity, stackingSupports } from '../co
 import { orderPalletSets } from '../core/report.js';
 import { isPalletCargo } from '../core/pallets.js';
 
+const esc = (value) => String(value ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
 const round = (n) => Math.round(n * 10) / 10;
 const wt = (canon, unit) => `${round(fromCanonWeight(canon, unit))} ${unit}`;
 
@@ -73,18 +75,17 @@ export function mountManifest(root) {
     }
 
     if (!rows.length) {
-      root.innerHTML = `<h3 class="mf-title">Manifest — ${truck.label} <span class="mf-dims">· ${dimStr}</span></h3>`
+      root.innerHTML = `<h3 class="mf-title">Manifest — ${esc(truck.label)} <span class="mf-dims">· ${dimStr}</span></h3>`
         + '<p class="mf-empty">Empty — drag pieces from staging onto this trailer.</p>';
       return;
     }
-    const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
     const prof = state.groupingProfile;
     const t1on = prof.tier1Enabled !== false;
     // Pallet sets: cargo lines then the pallet that carries them, bracketed as one block. The ORDER
     // and the set tagging come from core/report.js so the workspace and the printed report cannot
     // draw the sets differently.
     const body = orderPalletSets([...buckets.values()]).map(({ it, group, ident, n, baseLabel, loose, tipped, isPallet: isSlab, isCrate, setId, setPos }) => {
-      const sw = `<span class="mf-swatch" style="background:${ident.color}"></span>`;
+      const sw = `<span class="mf-swatch" style="background:${esc(ident.color)}"></span>`;
       const tier1 = esc(it.provenance?.consolidationRef || group?.consolidationRef || '');
       const tier2 = esc(it.provenance?.consignmentRef || group?.label || '');
       // A PALLET is not cargo: it belongs to no group and no sub-group, and the set bracket already
@@ -101,11 +102,11 @@ export function mountManifest(root) {
       const cls = [ident.isUnit && !isSlab ? 'mf-linked' : '', setPos ? 'mf-set' : '',
                    setPos ? 'mf-set-' + setPos : '', isSlab ? 'mf-prow' : '',
                    isCrate && !setPos ? 'mf-crate' : ''].filter(Boolean).join(' ');
-      const linked = cls ? ` class="${cls}" style="--link:${ident.color}"` : '';
+      const linked = cls ? ` class="${cls}" style="--link:${esc(ident.color)}"` : '';
       return `
       <tr${linked}>
         <td>${n}</td>
-        <td>${it.description || '(no description)'}${loose ? ' <span class="mf-loose" title="Loose carton — not palletized">⚠ loose</span>' : ''}${tipped ? ` <span class="mf-tipped" title="Tipped ${tipLabel(tipped)}">⤡ ${tipLabel(tipped) === 'on its end' ? 'on end' : 'tipped'}</span>` : ''}</td>
+        <td>${esc(it.description || '(no description)')}${loose ? ' <span class="mf-loose" title="Loose carton — not palletized">⚠ loose</span>' : ''}${tipped ? ` <span class="mf-tipped" title="Tipped ${tipLabel(tipped)}">⤡ ${tipLabel(tipped) === 'on its end' ? 'on end' : 'tipped'}</span>` : ''}</td>
         <td>${round(fromCanonLength(it.l, lu))}×${round(fromCanonLength(it.w, lu))}×${round(fromCanonLength(it.h, lu))}</td>
         <td>${round(fromCanonWeight(it.weight, wu))}</td>
         ${tierCells}
@@ -120,7 +121,7 @@ export function mountManifest(root) {
     const gVal = w.grossLimit != null ? `${wt(w.gross, wu)} / ${wt(w.grossLimit, wu)}` : wt(w.gross, wu);
     const axleRows = w.supports.map(s => `
       <div class="wt-row" data-status="${s.status}">
-        <span>${s.label}</span>
+        <span>${esc(s.label)}</span>
         <span>${wt(s.load, wu)}${s.limit != null ? ` / ${wt(s.limit, wu)}` : ''}</span>
       </div>`).join('');
     const p1 = (n) => Math.round(n * 1000) / 10; // ratio -> % (1 dp)
@@ -131,7 +132,7 @@ export function mountManifest(root) {
       ${cg ? `<div class="wt-row wt-fill"><span>Center of gravity</span><span>${round(fromCanonLength(cg.x, lu))} ${lu} from nose · ${lat >= 0 ? '+' : ''}${lat} ${lu} lateral</span></div>` : ''}`;
 
     root.innerHTML = `
-      <h3 class="mf-title">Manifest — ${truck.label} <span class="mf-dims">· ${dimStr}</span></h3>
+      <h3 class="mf-title">Manifest — ${esc(truck.label)} <span class="mf-dims">· ${dimStr}</span></h3>
       ${looseBanner}
       <table class="mf-table">
         <thead><tr><th>Qty</th><th>Description</th><th>L×W×H ${lu}</th><th>Wt ea ${wu}</th>${t1on ? `<th>${esc(prof.tier1Label)}</th>` : ''}<th>${esc(prof.tier2Label)}</th><th>On top of</th></tr></thead>

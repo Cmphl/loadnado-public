@@ -37,7 +37,7 @@ const NOTE = 'the third column is pallets, not pieces; sizes are in inches';
   const msgs = seen.body.messages;
   ok(msgs.length === 3, `system + note + user = 3 messages (got ${msgs.length})`);
   ok(msgs[0].role === 'system' && msgs[0].content === SYSTEM_PROMPT, 'the STANDARD prompt is still message 0, verbatim');
-  ok(msgs[1].role === 'system', 'the note is its own system message, not appended into the standard prompt');
+  ok(msgs[1].role === 'user', 'untrusted note is a user message, not privileged instructions');
   ok(msgs[1].content.includes(NOTE), 'the note text is carried through');
   ok(msgs[2].role === 'user' && msgs[2].content === 'some manifest text', 'the paste is still the user message');
 }

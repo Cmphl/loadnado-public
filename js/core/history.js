@@ -5,7 +5,7 @@
 // history. Pure-ish: no DOM; uses Date.now for ordering (browser module, not a workflow).
 
 import { state, subscribe, resetState } from './state.js';
-import { serializePlan } from './persist.js';
+import { serializePlan, validatePlan } from './persist.js';
 
 // Primitive event → default label. Composite ACTIONS (ship, autopack, import, delete…) override this
 // via evt.action ({label,category}) stamped by state.withAction — see recording below.
@@ -76,13 +76,15 @@ const snap = () => JSON.parse(JSON.stringify(serializePlan(state, null)));
  *  invariant checkpoints.length === changes.length + 1 is enforced; anything off → fresh. */
 function setTimeline(saved) {
   const cps = saved?.checkpoints, chs = saved?.changes;
-  if (Array.isArray(cps) && Array.isArray(chs) && cps.length >= 1 && cps.length === chs.length + 1) {
-    checkpoints = cps.map((c) => JSON.parse(JSON.stringify(c)));
-    changes = chs.map((c) => ({ label: String(c?.label || ''), category: String(c?.category || ''), detail: String(c?.detail || ''), at: Number(c?.at) || 0 }));
-    cur = Math.max(0, Math.min(changes.length, Number(saved.cur ?? changes.length)));
-  } else {
-    checkpoints = [snap()]; changes = []; cur = 0;
+  if (Array.isArray(cps) && Array.isArray(chs) && chs.length <= MAX && cps.length === chs.length + 1) {
+    try {
+      checkpoints = cps.map((c) => validatePlan(JSON.parse(JSON.stringify(c))));
+      changes = chs.map((c) => ({ label: String(c?.label || ''), category: String(c?.category || ''), detail: String(c?.detail || ''), at: Number(c?.at) || 0 }));
+      cur = Number.isInteger(saved.cur) ? Math.max(0, Math.min(changes.length, saved.cur)) : changes.length;
+      return;
+    } catch { /* invalid history must not prevent the current plan opening */ }
   }
+  checkpoints = [snap()]; changes = []; cur = 0;
 }
 
 /** Begin recording. Call AFTER the initial plan is restored/seeded so the seed isn't logged as a

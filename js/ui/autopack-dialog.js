@@ -85,7 +85,7 @@ export function mountAutopackDialog(root) {
   function openPalletize() {
     const groups = cartonGroupsInStaging();
     const palId = PALLET_TYPES[0].id;
-    const palletOpts = PALLET_TYPES.map(t => `<option value="${t.id}">${esc(t.label)}</option>`).join('');
+    const palletOpts = PALLET_TYPES.map(t => `<option value="${esc(t.id)}">${esc(t.label)}</option>`).join('');
     root.innerHTML = `<div class="ap-back"><form class="ap-card">
       <h3 class="ap-title">Auto-pack cartons onto pallets</h3>
       ${groups.length ? '' : '<p class="ap-empty">No cartons in staging to pack.</p>'}
@@ -94,7 +94,7 @@ export function mountAutopackDialog(root) {
         <select class="ap-pallet">${palletOpts}</select>
       </div>
       <div class="ap-sec"><div class="ap-lbl">Groups to pack</div>
-        <div class="ap-groups">${groups.map(g => `<label class="ap-gi"><input type="checkbox" class="ap-gchk" data-id="${g.id ?? ''}" checked><i style="background:${g.color}"></i>${esc(g.label)}<b>${g.n}</b></label>`).join('')}</div>
+        <div class="ap-groups">${groups.map(g => `<label class="ap-gi"><input type="checkbox" class="ap-gchk" data-id="${esc(g.id ?? '')}" checked><i style="background:${esc(g.color)}"></i>${esc(g.label)}<b>${g.n}</b></label>`).join('')}</div>
       </div>
       <div class="ap-sec ap-opts">
         <label class="ap-opt">Max pallet height <input type="number" class="ap-maxh" value="72" min="12" step="1"> ${session.lengthUnit} <span class="ap-hint ap-maxh-alt"></span></label>
@@ -183,7 +183,7 @@ export function mountAutopackDialog(root) {
           <div class="ap-trailers"></div>
         </div>
         <div class="ap-sec"><div class="ap-lbl">Groups to pack</div>
-          <div class="ap-groups">${groups.map(g => `<label class="ap-gi"><input type="checkbox" class="ap-gchk" data-id="${g.id ?? ''}" checked><i style="background:${g.color}"></i>${esc(g.label)}<b>${g.n}</b>${g.pallets ? `<span class="ap-loosen">${g.pallets} pallet${g.pallets === 1 ? '' : 's'}</span>` : ''}${g.cartons ? `<span class="ap-loosen">${g.cartons} loose</span>` : ''}</label>`).join('')}</div>
+          <div class="ap-groups">${groups.map(g => `<label class="ap-gi"><input type="checkbox" class="ap-gchk" data-id="${esc(g.id ?? '')}" checked><i style="background:${esc(g.color)}"></i>${esc(g.label)}<b>${g.n}</b>${g.pallets ? `<span class="ap-loosen">${g.pallets} pallet${g.pallets === 1 ? '' : 's'}</span>` : ''}${g.cartons ? `<span class="ap-loosen">${g.cartons} loose</span>` : ''}</label>`).join('')}</div>
         </div>
         <div class="ap-sec"><div class="ap-lbl">Fill across trailers</div>
           <div class="ap-strat">
@@ -242,10 +242,10 @@ export function mountAutopackDialog(root) {
       const inScope = mode === 'active'
         ? trailers.filter(t => t.id === state.activeTruckId)
         : trailers;
-      q('.ap-trailers').innerHTML = inScope.map(t => `<div class="ap-tr" data-id="${t.id}">
+      q('.ap-trailers').innerHTML = inScope.map(t => `<div class="ap-tr" data-id="${esc(t.id)}">
         <span class="ap-tr-name">${esc(t.label)}</span>
-        <input type="range" class="ap-cap" data-id="${t.id}" min="10" max="100" step="5" value="100">
-        <span class="ap-cap-v" data-id="${t.id}">Auto</span></div>`).join('') || '<span class="ap-hint">No trailer in scope — auto-add will build them.</span>';
+        <input type="range" class="ap-cap" data-id="${esc(t.id)}" min="10" max="100" step="5" value="100">
+        <span class="ap-cap-v" data-id="${esc(t.id)}">Auto</span></div>`).join('') || '<span class="ap-hint">No trailer in scope — auto-add will build them.</span>';
       bindPreview();
       updateRun();
     };

@@ -43,7 +43,8 @@ export function mountTerms(footRoot, dialogRoot) {
   footRoot.innerHTML = `
     <span class="foot-copy">© ${YEAR} ${OWNER} · Licensed under ${LICENCE}</span>
     <button type="button" id="terms-link" class="foot-terms">License</button>
-    <a class="foot-terms" href="https://github.com/Cmphl/loadnado-public" target="_blank" rel="noopener noreferrer">Source code</a>`;
+    <a class="foot-terms" href="https://github.com/Cmphl/loadnado-public" target="_blank" rel="noopener noreferrer">Source code</a>
+    <a class="foot-terms" href="https://github.com/Cmphl/loadnado-public/issues" target="_blank" rel="noopener noreferrer">Feedback</a>`;
 
   dialogRoot.innerHTML = `
     <div class="tm-backdrop" hidden>

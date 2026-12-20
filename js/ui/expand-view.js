@@ -103,7 +103,7 @@ export function openExpandView(truckId) {
       if (!groups.has(key)) groups.set(key, { group: r.group, count: 0, label: r.group ? primaryLabel('plan3d', r.item, r.group) : (r.item.kind === 'pallet' ? 'Pallet' : 'Ungrouped') });
       groups.get(key).count++;
     }
-    const swatch = (g) => g?.color ? `<span class="xv-leg-sw" style="background:${g.color}"></span>` : `<span class="xv-leg-sw xv-leg-sw-n"></span>`;
+    const swatch = (g) => g?.color ? `<span class="xv-leg-sw" style="background:${escapeHtml(g.color)}"></span>` : `<span class="xv-leg-sw xv-leg-sw-n"></span>`;
     legendEl.innerHTML = `<div class="xv-leg-head">Manifest · ${rows.length} pcs</div>`
       + [...groups.values()].map((e) => `<div class="xv-leg-row">${swatch(e.group)}<span class="xv-leg-nm">${escapeHtml(e.label)}</span><span class="xv-leg-ct">${e.count}</span></div>`).join('')
       + `<div class="xv-leg-note">The 3D view always buries something — rotate to reveal a hidden piece, or switch to <b>Top-down</b> where every piece is labelled.</div>`;

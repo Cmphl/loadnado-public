@@ -143,15 +143,63 @@ export function detectPalletCorruption(obj) {
   return { corrupted, palletGroups: [...palletGroupIds].map((id) => ({ id, label: groups.get(id)?.label || '' })) };
 }
 
-/** Throw on anything that isn't a plan we can load; migrate + return the plan otherwise. */
+const record = (value) => value && typeof value === 'object' && !Array.isArray(value);
+const entityId = (value) => typeof value === 'string' && /^[a-z0-9_][a-z0-9_.:-]{0,127}$/i.test(value);
+const length = (value) => Number.isFinite(value) && value > 0 && value <= 10_000;
+const position = (value) => Number.isFinite(value) && Math.abs(value) <= 10_000;
+const optionalLabel = (value) => value == null || typeof value === 'string';
+const color = (value) => typeof value === 'string' && /^#(?:[a-f0-9]{3}|[a-f0-9]{6})$/i.test(value);
+const hatch = (value) => typeof value === 'string' && /^[a-z][a-z0-9-]{0,31}$/i.test(value);
+
+function validateEntities(rows, max, shape) {
+  if (!Array.isArray(rows) || rows.length > max) return false;
+  const seen = new Set();
+  for (const row of rows) {
+    if (!record(row) || !entityId(row.id) || seen.has(row.id) || !shape(row)) return false;
+    seen.add(row.id);
+  }
+  return true;
+}
+
+/** Validate imported data before any view, placement loop, or history checkpoint uses it. */
 export function validatePlan(obj) {
   if (!obj || typeof obj !== 'object') throw new Error('not a Loadnado plan');
   if (obj.app && obj.app !== 'loadnado') throw new Error('not a Loadnado plan');
-  if (typeof obj.version === 'number' && obj.version > PLAN_VERSION) {
+  if (obj.version != null && (!Number.isInteger(obj.version) || obj.version < 1)) throw new Error('Invalid plan version.');
+  if (obj.version > PLAN_VERSION) {
     throw new Error(`unsupported plan version: ${obj.version}`);
   }
-  if (!Array.isArray(obj.items) || !Array.isArray(obj.trucks) || !Array.isArray(obj.placements)) {
-    throw new Error('malformed plan');
+  const itemsOk = validateEntities(obj.items, 20_000, (it) => (
+    [it.l, it.w, it.h].every(length) && Number.isFinite(it.weight) && it.weight >= 0 &&
+    optionalLabel(it.description) && (it.groupId == null || entityId(it.groupId)) &&
+    (it.provenance == null || (record(it.provenance) &&
+      ['consolidationRef', 'consignmentRef', 'masterRef', 'houseRef', 'consigneeRef'].every((key) => optionalLabel(it.provenance[key]))))
+  ));
+  const trucksOk = validateEntities(obj.trucks, 512, (t) => (
+    [t.l, t.w, t.h].every(length) && optionalLabel(t.label) &&
+    (t.kingpin == null || position(t.kingpin)) &&
+    (t.margins == null || (record(t.margins) && Object.values(t.margins).every(position))) &&
+    (t.limits == null || (record(t.limits) && Object.values(t.limits).every((limit) => limit == null || Number.isFinite(limit)))) &&
+    [t.axles, t.supports].every((rows) => rows == null || (Array.isArray(rows) && rows.length <= 16 &&
+      rows.every((a) => record(a) && position(a.x) && optionalLabel(a.label) && (a.span == null || position(a.span)))))
+  ));
+  const groupsOk = validateEntities(obj.groups ?? [], 20_000, (g) => (
+    [g.label, g.short, g.ref, g.consolidationRef, g.master].every(optionalLabel)
+  ));
+  const placementsOk = Array.isArray(obj.placements) && obj.placements.length <= 20_000 &&
+    obj.placements.every((p) => record(p) && entityId(p.itemId) && entityId(p.truckId) &&
+      [p.x, p.y, p.z ?? 0].every(position) && (p.unitId == null || entityId(p.unitId)) &&
+      (p.rot == null || p.rot === 0 || p.rot === 90) &&
+      (p.tipped == null || [true, false, 'side', 'end'].includes(p.tipped)));
+  if (!itemsOk || !trucksOk || !groupsOk || !placementsOk) throw new Error('Malformed or oversized Loadnado plan.');
+
+  for (const group of obj.groups ?? []) {
+    if (!color(group.color)) group.color = '#8896a6';
+    if (!hatch(group.hatch)) group.hatch = 'diag';
+  }
+  for (const item of obj.items) {
+    if (!color(item.subsetColor)) delete item.subsetColor;
+    if (!hatch(item.subsetHatch)) delete item.subsetHatch;
   }
   return migratePlan(obj);
 }

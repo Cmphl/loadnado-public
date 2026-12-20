@@ -16,7 +16,9 @@ import { serializePlan, validatePlan, buildHeader, planVersionOf, isOlderPlan, d
 import { exportHistory, restoreHistory } from '../core/history.js';
 import { manifestForTruck } from '../core/state.js';
 import { utilization } from '../core/weights.js';
+import { LENGTH_UNITS, WEIGHT_UNITS, VOLUME_UNITS } from '../core/units.js';
 import { session, onSession } from './session.js';
+import { DEFAULT_PLAN_NAME, suggestedPlanFileName } from './file-names.js';
 import * as fileSync from './file-sync.js';
 import * as recents from './recents.js';
 import { APP_VERSION } from '../version.js';
@@ -24,7 +26,13 @@ import { APP_VERSION } from '../version.js';
 const KEY = 'loadnado:plan:v1';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const prefs = () => ({ lengthUnit: session.lengthUnit, weightUnit: session.weightUnit, volumeUnit: session.volumeUnit, gridStep: session.gridStep });
-const applyPrefs = (p) => { if (!p) return; if (p.lengthUnit) session.lengthUnit = p.lengthUnit; if (p.weightUnit) session.weightUnit = p.weightUnit; if (p.volumeUnit) session.volumeUnit = p.volumeUnit; if (p.gridStep) session.gridStep = p.gridStep; };
+function applyPrefs(p) {
+  if (!p) return;
+  if (LENGTH_UNITS.includes(p.lengthUnit)) session.lengthUnit = p.lengthUnit;
+  if (WEIGHT_UNITS.includes(p.weightUnit)) session.weightUnit = p.weightUnit;
+  if (VOLUME_UNITS.includes(p.volumeUnit)) session.volumeUnit = p.volumeUnit;
+  if (Number.isFinite(p.gridStep) && p.gridStep >= 0.1 && p.gridStep <= 1_000) session.gridStep = p.gridStep;
+}
 
 // --- active document state ---
 const doc = {
@@ -36,8 +44,11 @@ const doc = {
   notWritten: false, // a write was attempted/needed but permission is lapsed → reconnect
   dirty: false,      // changed since the last successful write to the file
   savedAt: null,     // ISO of the last successful FILE write
+  localSave: null,   // 'saved' | 'plan-only' | 'failed' | null (a recovery write is pending)
   syncing: false,    // a write is in flight (transient, for the chip)
   locked: false,     // this file is already open in ANOTHER window/tab → read-only here (Web Locks)
+  revision: null,    // fingerprint of the last verified disk contents
+  conflict: false,   // the disk file changed or cannot safely be compared
 };
 
 // Autosync (write-through to the linked file on every change) is ON by default. Off = localStorage
@@ -58,6 +69,10 @@ let upgradeArmed = false;       // boot path: consent runs on the first user ges
 let pendingHistory = null;      // timeline lifted from localStorage on boot, handed to initHistory
 let barEl = null;               // title-area host
 let saveTimer = null;
+let saveQueue = Promise.resolve();
+let documentGeneration = 0;
+let editGeneration = 0;
+let restoredFile = null;
 let autoReconnectArmed = false; // one-shot: reconnect on the user's first interaction (no manual click)
 let openChooserFn = null;       // injected by boot to avoid an import cycle with chooser.js
 const listeners = new Set();
@@ -69,6 +84,7 @@ function view() { return { ...doc, status: status(), hasContent: hasContent() };
 
 // --- helpers ---
 const hasContent = () => state.items.size > 0 || state.groups.size > 0;
+const hasWorkingCopy = () => hasContent() || doc.name !== 'Untitled';
 
 // --- single-writer latch (Web Locks) ---------------------------------------------------------
 // The same file open in two tabs/windows would be two writers on one file — silent last-write-wins.
@@ -90,7 +106,7 @@ async function acquireFileLock(handle) {
       if (!lock) { decided = true; resolve(false); return; }          // held by another window → read-only here
       decided = true; resolve(true);
       return new Promise((rel) => { _releaseLock = rel; });           // hold the lock until we release it
-    }).catch(() => { if (!decided) resolve(true); });
+    }).catch(() => { if (!decided) resolve(false); });
   });
 }
 function releaseFileLock() { if (_releaseLock) { try { _releaseLock(); } catch { /* ignore */ } _releaseLock = null; } }
@@ -111,10 +127,14 @@ function planCubePct() {
 function status() {
   if (doc.locked) return 'locked'; // read-only: another window owns this file
   if (upgrade) return 'upgrade';   // older-format plan awaiting backup + consent (writes frozen)
-  if (!doc.handle) return hasContent() ? 'unsaved' : 'empty';
-  if (!autosync) return 'off';     // autosync disabled — file written only on explicit Save
+  if (doc.conflict) return 'conflict';
+  if (!doc.handle) {
+    if (!hasWorkingCopy()) return 'empty';
+    return doc.localSave || 'saving-local';
+  }
   if (doc.syncing) return 'syncing';
   if (doc.notWritten) return 'not-written';
+  if (!autosync) return 'off';     // autosync disabled — file written only on explicit Save
   if (!doc.syncLive) return doc.dirty ? 'not-written' : 'reconnect';
   return doc.dirty ? 'syncing' : 'synced';
 }
@@ -123,7 +143,7 @@ function status() {
  *  changes are not on disk (dirty + not syncing live). NOT for named+syncing or Untitled+empty. */
 function needsGuard() {
   if (!doc.handle) return hasContent();          // Untitled + content
-  return doc.dirty && (!doc.syncLive || !autosync); // not-live-and-dirty (sync hole), or autosync-off with unsaved file changes
+  return doc.dirty && (doc.conflict || !doc.syncLive || !autosync); // not-live-and-dirty (sync hole), or autosync-off with unsaved file changes
 }
 
 // --- serialization ---
@@ -142,6 +162,7 @@ export function restoreLocal() {
   if (!raw) return false;
   try {
     const obj = JSON.parse(raw);
+    restoredFile = obj.fileRecovery || null;
     // Capture the on-disk schema version + any stale pallet identities BEFORE migratePlan stamps it up.
     // localStorage written by an OLDER build is the app-upgrade vector: restoring it and flushing to the
     // linked file would silently convert v3→v4 with no backup/consent. Flag it so resolveLaunch freezes.
@@ -152,6 +173,8 @@ export function restoreLocal() {
     applyPrefs(plan.prefs);
     resetState(plan, { settle: true });   // a stored plan can carry a placement physics disagrees with
     pendingHistory = plan.history || null;
+    if (typeof plan.header?.name === 'string' && plan.header.name.trim()) doc.name = plan.header.name.trim();
+    doc.localSave = obj.recoveryWithoutHistory ? 'plan-only' : 'saved';
     if (older) pendingBootUpgrade = { originalText: raw, fromVersion, corruption };
     return true;
   } catch (e) { console.warn('Loadnado: ignoring saved plan —', e.message); return false; }
@@ -166,50 +189,93 @@ function loadPlanObject(obj) {
   restoreHistory(plan.history || null);
 }
 
-// --- the write pipeline (localStorage always; file when a live handle exists AND autosync is on) ---
-// `force` writes to the file regardless of the autosync toggle — used by the explicit Save command.
-export async function saveNow({ force = false } = {}) {
-  if (doc.locked) return; // read-only tab: never write (file OR localStorage) — the owner window is the sole writer
-  if (upgrade) { notify(); return; } // one-way upgrade pending: freeze EVERY write until the user consents (original bytes untouched)
-  const snap = snapshot();
-  const json = JSON.stringify(snap);
-  try { localStorage.setItem(KEY, json); } catch (e) { console.warn('Loadnado: autosave failed —', e.message); }
+// Local recovery contains the last verified disk revision. The metadata stays in this browser;
+// download and linked-file snapshots do not include it.
+function storeRecovery(snap) {
+  const fileRecovery = doc.handle ? { id: doc.id, revision: doc.revision } : null;
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ ...snap, fileRecovery }));
+    doc.localSave = 'saved';
+  } catch (error) {
+    if (error.name === 'QuotaExceededError') {
+      // The undo timeline can be larger than the plan. Keep it in this tab, but
+      // prefer a recoverable current plan over a stale full backup.
+      try {
+        const { history, ...plan } = snap;
+        localStorage.setItem(KEY, JSON.stringify({ ...plan, fileRecovery, recoveryWithoutHistory: true }));
+        doc.localSave = 'plan-only';
+        return;
+      } catch { /* even the current plan could not be stored */ }
+    }
+    doc.localSave = 'failed';
+    console.warn('Loadnado: browser autosave failed', error.name);
+  }
+}
 
-  if (doc.handle && (autosync || force)) {
-    // Named-but-not-live → try a SILENT reconnect (query only; no prompt) before writing.
-    if (!doc.syncLive) {
-      const p = await fileSync.permission(doc.handle, { request: false });
-      if (p === 'granted') { doc.syncLive = true; doc.notWritten = false; }
-    }
-    if (doc.syncLive) {
-      // Only surface "Syncing…" if the write is actually slow (>250ms). Fast writes skip it, so the
-      // chip no longer flashes "Saving" for a single frame; a "Saved ✓" toast confirms instead.
-      doc.syncing = true;
-      const flashTimer = setTimeout(() => { if (doc.syncing) notify(); }, 250);
-      const ok = await fileSync.writeText(doc.handle, json);
-      clearTimeout(flashTimer); doc.syncing = false;
-      if (ok) {
-        doc.savedAt = snap.header.lastEdited; doc.dirty = false; doc.notWritten = false;
-        if (doc.id) recents.touchRecent(doc.id, snap.header, doc.savedAt);
-        flashSaved();
-      } else { doc.syncLive = false; doc.notWritten = true; } // permission lapsed mid-session
-    } else {
-      // Reconnect needs a user gesture; flag only alarming when there are unsaved changes.
-      doc.notWritten = doc.dirty;
-    }
+export function saveNow({ force = false } = {}) {
+  const generation = documentGeneration;
+  const next = saveQueue.then(() => generation === documentGeneration && saveCurrent({ force }));
+  saveQueue = next.catch((e) => { console.warn('Loadnado: save failed —', e.message); });
+  return next;
+}
+
+async function saveCurrent({ force }) {
+  if (doc.locked || upgrade) { notify(); return false; }
+  const snap = snapshot();
+  const edit = editGeneration;
+  storeRecovery(snap);
+  if (!doc.handle || (!force && (!autosync || !doc.dirty))) {
+    notify();
+    return doc.localSave !== 'failed';
+  }
+  if (doc.conflict) return false;
+
+  if (!doc.syncLive) {
+    doc.syncLive = (await fileSync.permission(doc.handle, { request: false })) === 'granted';
+    if (!doc.syncLive) { doc.notWritten = doc.dirty; notify(); return false; }
+  }
+  doc.syncing = true;
+  const flashTimer = setTimeout(() => { if (doc.syncing) notify(); }, 250);
+  const result = await fileSync.writeText(doc.handle, JSON.stringify(snap), doc.revision);
+  clearTimeout(flashTimer);
+  doc.syncing = false;
+  if (result.status === 'saved') {
+    doc.revision = result.revision;
+    doc.savedAt = snap.header.lastEdited;
+    doc.dirty = edit !== editGeneration;
+    doc.notWritten = false;
+    // Preserve intervening local edits alongside the new known disk revision.
+    storeRecovery(doc.dirty ? snapshot() : snap);
+    if (doc.id) recents.touchRecent(doc.id, snap.header, doc.savedAt);
+    flashSaved();
+  } else {
+    doc.syncLive = false;
+    doc.notWritten = true;
+    doc.conflict = result.status === 'conflict';
   }
   notify();
+  return result.status === 'saved';
 }
-function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); }
 
-function markDirty() { doc.dirty = true; scheduleSave(); notify(); } // reflect "Unsaved" in the chip at once
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveNow, 400);
+}
+
+function markDirty() {
+  editGeneration++;
+  doc.dirty = true;
+  doc.localSave = null;
+  scheduleSave();
+  notify();
+}
 
 // --- reconnect (user gesture: clicking the chip or the guard's implicit save) ---
-export async function attemptReconnect({ silent = false } = {}) {
-  if (!doc.handle) return false;
+export async function attemptReconnect({ silent = false, force = false } = {}) {
+  if (!doc.handle || doc.conflict || doc.locked) return false;
   if (upgrade) return false; // an upgrade is pending: the consent gate owns the write, not sync-reconnect
   const p = await fileSync.permission(doc.handle, { request: !silent });
-  if (p === 'granted') { doc.syncLive = true; doc.notWritten = false; await saveNow(); notify(); return true; }
+  if (p === 'granted') { doc.syncLive = true; doc.notWritten = false; return saveNow({ force }); }
   doc.notWritten = doc.dirty; notify(); return false;
 }
 
@@ -244,32 +310,42 @@ export function setAutosync(on) {
 // Returns the lock result (false → another window owns the file, so this tab is read-only). The two
 // callers diverge only in what happens AFTER: a normal open persists at once; a one-way upgrade defers
 // the recents-row + first write behind the consent gate, so the original bytes stay untouched.
-async function attachIdentity(handle, { id = null, name = null } = {}) {
+async function attachIdentity(handle, { id = null, name = null, revision } = {}) {
+  await saveQueue;
+  clearTimeout(saveTimer);
+  documentGeneration++;
   const gotLock = await acquireFileLock(handle); // single-writer latch
   doc.handle = handle;
   doc.fileName = handle.name;
   doc.name = name || handle.name.replace(/\.json$/i, '');
   doc.id = id || recents.newRecentId();
   doc.locked = !gotLock;
-  doc.syncLive = gotLock; doc.notWritten = false;
+  doc.revision = revision; doc.conflict = false; doc.savedAt = null;
+  doc.syncLive = gotLock && (await fileSync.permission(handle, { request: false })) === 'granted';
+  doc.notWritten = false;
   return gotLock;
 }
 
 // Register/refresh the recents row for the now-adopted file and flush the first write. Also serves as
 // the consent-gate's "adopt" step, so a completed adoption always lifts any pending upgrade freeze.
-async function persistAdoption() {
+async function persistAdoption({ write = true } = {}) {
+  clearTimeout(saveTimer);
   clearUpgrade();
-  doc.dirty = true; // dirty so saveNow flushes immediately
+  doc.dirty = write;
   const snap = snapshot();
   await recents.putRecent({ id: doc.id, name: doc.name, fileName: doc.fileName, handle: doc.handle, header: snap.header, lastEdited: snap.header.lastEdited, lastOpenedAt: new Date().toISOString() });
   await recents.setLastOpened(doc.id);
-  await saveNow();
+  if (write) return saveNow({ force: true });
+  storeRecovery(snap);
+  if (!doc.syncLive) armAutoReconnect();
+  notify();
+  return true;
 }
 
-async function adoptFile(handle, opts = {}) {
-  const gotLock = await attachIdentity(handle, opts);
-  if (!gotLock) { doc.dirty = false; notify(); return; } // read-only: don't write or clobber the owner's recents row
-  await persistAdoption();
+async function adoptFile(handle, revision, name) {
+  const gotLock = await attachIdentity(handle, { revision, name });
+  if (!gotLock) { doc.dirty = false; notify(); return false; }
+  return persistAdoption();
 }
 
 // ============ THE ONE-WAY UPGRADE (backup download + consent gate + detection notice) ============
@@ -346,12 +422,17 @@ async function openParsed(obj, text, handle, { id = null, name = null } = {}) {
   const older = isOlderPlan(obj);
   const fromVersion = planVersionOf(obj);
   const corruption = older ? detectPalletCorruption(obj) : null; // computed on the raw obj (pre-migration)
-  try { loadPlanObject(obj); }                  // view it (validates + migrates in memory)
-  catch (e) { console.warn('Open failed —', e.message); return false; }
-  const gotLock = await attachIdentity(handle, { id, name });
+  let plan, revision;
+  try {
+    plan = validatePlan(obj);
+    revision = await fileSync.fileRevision(text);
+  } catch (e) { console.warn('Open failed —', e.message); return false; }
+  const gotLock = await attachIdentity(handle, { id, name: name || savedPlanName(plan), revision });
+  loadPlanObject(plan);
+  clearTimeout(saveTimer);
   if (!gotLock) { doc.dirty = false; notify(); return true; } // read-only tab: never write
   if (older) await beginUpgrade({ originalText: text, fromVersion, corruption, adopt: persistAdoption }, { gesture: true });
-  else await persistAdoption();
+  else await persistAdoption({ write: false });
   return true;
 }
 
@@ -366,10 +447,13 @@ export async function newDocument() {
   return true;
 }
 
-function setUntitled() {
+function setUntitled(name = 'Untitled') {
+  clearTimeout(saveTimer);
+  documentGeneration++;
   releaseFileLock();
+  doc.revision = null; doc.conflict = false;
   clearUpgrade();
-  doc.id = null; doc.name = 'Untitled'; doc.fileName = null; doc.handle = null;
+  doc.id = null; doc.name = name; doc.fileName = null; doc.handle = null; doc.localSave = null;
   doc.syncLive = false; doc.notWritten = false; doc.dirty = false; doc.savedAt = null; doc.syncing = false; doc.locked = false;
   recents.setLastOpened(null);
   notify();
@@ -377,41 +461,65 @@ function setUntitled() {
 
 /** Save (named) writes to the file NOW — regardless of the autosync toggle (explicit action). */
 export async function saveOrSaveAs() {
-  if (doc.handle) {
-    if (!doc.syncLive) await attemptReconnect({ silent: false });
-    if (doc.syncLive) { doc.dirty = true; await saveNow({ force: true }); return true; }
-  }
-  return saveAs();
+  if (!doc.handle) return saveAs();
+  if (doc.conflict || doc.locked || upgrade) return false;
+  doc.dirty = true;
+  return doc.syncLive ? saveNow({ force: true }) : attemptReconnect({ force: true });
 }
 
 /** Save-As: pick a location; auto-sync begins from that moment. Forks to a new file when the doc was
  *  already named. Falls back to a download on engines without FSA (no sync there — honest). */
 export async function saveAs() {
-  if (!fileSync.fileSyncSupported()) {
-    const snap = snapshot();
-    const blob = new Blob([JSON.stringify(snap, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-    a.download = `${(doc.name || 'loadnado-plan').replace(/[^\w.\-]+/g, '-')}.json`; a.click(); URL.revokeObjectURL(a.href);
-    return true;
-  }
+  const planName = doc.name === 'Untitled' ? DEFAULT_PLAN_NAME : doc.name;
+  const fileName = suggestedPlanFileName(planName, { copy: doc.conflict });
+  const download = () => {
+    const plan = snapshot();
+    plan.header.name = planName;
+    return downloadBytes(JSON.stringify(plan, null, 2), fileName);
+  };
+  if (!fileSync.canSaveLinkedFile()) return download() ? 'download' : false;
   let handle;
-  try { handle = await fileSync.pickSaveHandle(`${(doc.name && doc.name !== 'Untitled' ? doc.name : 'loadnado-plan').replace(/[^\w.\-]+/g, '-')}.json`); }
-  catch (e) { if (e.name !== 'AbortError') console.warn('Save As failed —', e.message); return false; }
-  await adoptFile(handle);
-  return true;
+  try { handle = await fileSync.pickSaveHandle(fileName); }
+  catch (e) {
+    if (e.name === 'SecurityError' || e.name === 'NotSupportedError') return download() ? 'download' : false;
+    if (e.name !== 'AbortError') console.warn('Save As failed —', e.message);
+    return false;
+  }
+  try {
+    if (doc.conflict && await handle.isSameEntry(doc.handle)) return false;
+    // Keep generated dates out of the plan title. An explicitly chosen filename still names the new plan.
+    const name = handle.name === fileName ? planName : undefined;
+    return await adoptFile(handle, await fileSync.fileRevision(await fileSync.readText(handle)), name);
+  } catch (e) {
+    console.warn('Save As failed —', e.message);
+    return false;
+  }
 }
 
 /** Open via the file picker (a user gesture). Guards the current doc first. */
 export async function openViaPicker() {
-  if (!fileSync.fileSyncSupported()) return false; // caller uses the file-input fallback
   if (!(await guardBeforeLeave())) return false;
+  if (!fileSync.canOpenLinkedFile()) return openBrowserCopy();
   let handle;
   try { handle = await fileSync.pickOpenHandle(); }
-  catch (e) { if (e.name !== 'AbortError') console.warn('Open failed —', e.message); return false; }
+  catch (e) {
+    if (e.name === 'SecurityError' || e.name === 'NotSupportedError') return openBrowserCopy();
+    if (e.name !== 'AbortError') console.warn('Open failed —', e.message);
+    return false;
+  }
+  // Open grants read access. Ask for write access on this user action instead
+  // of waiting until the user has already made changes.
+  const writable = typeof handle.createWritable === 'function' && typeof handle.queryPermission === 'function';
+  if (writable && autosync) await fileSync.permission(handle, { request: true });
   let text, obj;
   try { text = await fileSync.readText(handle); obj = JSON.parse(text); }
   catch (e) { console.warn('Open failed —', e.message); return false; }
-  return await openParsed(obj, text, handle);
+  return writable ? openParsed(obj, text, handle) : loadFromText(text, handle.name);
+}
+
+async function openBrowserCopy() {
+  const file = await fileSync.pickPlanCopy();
+  return file ? loadFromText(await file.text(), file.name) : false;
 }
 
 /** Open a recents row (from the chooser or the menu). Requests permission on click (a gesture). */
@@ -427,24 +535,31 @@ export async function openRecent(id) {
   return await openParsed(obj, text, rec.handle, { id: rec.id, name: rec.name });
 }
 
+function savedPlanName(plan) {
+  const name = typeof plan?.header?.name === 'string' ? plan.header.name.trim() : '';
+  return name === 'Untitled' ? '' : name;
+}
+
 /** Load plain text (Firefox/Safari file-input fallback — no handle, no sync). */
-export function loadFromText(text) {
-  let obj;
-  try { obj = JSON.parse(text); } catch (e) { console.warn('Open failed —', e.message); return; }
+export async function loadFromText(text, fileName = '') {
+  const obj = JSON.parse(text);
+  const sourceName = fileName.replace(/(?:\.loadnado)?\.json$/i, '');
+  const name = savedPlanName(obj) || sourceName || 'Untitled';
   const older = isOlderPlan(obj);
   const fromVersion = planVersionOf(obj);
   const corruption = older ? detectPalletCorruption(obj) : null; // computed on the raw obj (pre-migration)
   loadPlanObject(obj);
-  setUntitled(); // opened without a live handle → treat as an Untitled working copy (also clears upgrade)
+  setUntitled(name); // a named working copy, without permission to write the source file
   if (older) {
     // No file to overwrite, but the one-way upgrade still deserves a backup + consent so the user keeps
     // the original bytes and knows a save writes the new format. Consent's "adopt" just flushes locally.
     doc.dirty = false;
-    beginUpgrade({ originalText: text, fromVersion, corruption, adopt: async () => { doc.dirty = hasContent(); await saveNow(); } }, { gesture: true });
+    await beginUpgrade({ originalText: text, fromVersion, corruption, adopt: async () => { doc.dirty = hasContent(); await saveNow(); } }, { gesture: true });
   } else {
     doc.dirty = hasContent();
-    saveNow();
+    await saveNow();
   }
+  return true;
 }
 
 /** Rename the DISPLAY name only. Does NOT rename the file on disk (only Save-As writes a new file);
@@ -462,7 +577,8 @@ async function currentHeader() { return snapshot().header; }
 /** Returns true to proceed with the transition, false to cancel it. Fires the 3-way dialog only
  *  when leaving would lose work. A named+live doc with pending edits is flushed synchronously first. */
 export async function guardBeforeLeave() {
-  if (doc.handle && doc.syncLive && doc.dirty) { await saveNow(); } // flush; not a loss case
+  await saveQueue;
+  if (doc.handle && doc.syncLive && doc.dirty) await saveNow();
   if (!needsGuard()) return true;
   const choice = await guardDialog();
   if (choice === 'cancel') return false;
@@ -473,9 +589,9 @@ export async function guardBeforeLeave() {
 
 function guardDialog() {
   const untitled = !doc.handle;
-  const title = untitled ? 'Save this load first?' : 'Changes aren’t written to the file';
+  const title = untitled ? 'Keep a copy of this load?' : 'Changes aren’t written to the file';
   const msg = untitled
-    ? `This Untitled load has unsaved cargo (${state.items.size} piece${state.items.size === 1 ? '' : 's'}, ${state.groups.size} group${state.groups.size === 1 ? '' : 's'}). Continuing will discard it.`
+    ? `This browser keeps one working plan. Continuing will replace “${doc.name}”. Save a plan file first if you want to keep this copy.`
     : `“${doc.name}” has changes that couldn’t be written to its file — sync isn’t connected. Continuing will discard those changes.`;
   return new Promise((resolve) => {
     const back = document.createElement('div');
@@ -563,11 +679,12 @@ export async function resolveLaunch({ hadLocal }) {
     // Adopt the last file's identity. localStorage (already restored into state) is the latest copy.
     doc.id = rec.id; doc.handle = rec.handle; doc.fileName = rec.fileName;
     doc.name = rec.name || rec.fileName.replace(/\.json$/i, '');
+    doc.revision = restoredFile?.id === rec.id && typeof restoredFile.revision === 'string' ? restoredFile.revision : null;
+    if (!(await acquireFileLock(rec.handle))) {
+      doc.locked = true; doc.syncLive = false; notify(); return 'work';
+    }
     const granted = (await fileSync.permission(rec.handle, { request: false })) === 'granted';
     if (granted) {
-      if (!(await acquireFileLock(rec.handle))) { // another window already owns this file → read-only here
-        doc.locked = true; doc.syncLive = false; notify(); return 'work';
-      }
       doc.syncLive = true;
       if (pendingBootUpgrade) {
         // localStorage (now in state) predates the schema — a one-way upgrade. DON'T flush it to the
@@ -579,9 +696,12 @@ export async function resolveLaunch({ hadLocal }) {
         try {
           const t = await fileSync.readText(rec.handle); const o = JSON.parse(t);
           const older = isOlderPlan(o), fromVersion = planVersionOf(o), corruption = older ? detectPalletCorruption(o) : null;
+          doc.revision = await fileSync.fileRevision(t);
           loadPlanObject(o); doc.dirty = false;
+          clearTimeout(saveTimer);
+          storeRecovery(snapshot());
           if (older) beginUpgrade({ originalText: t, fromVersion, corruption }, { gesture: false });
-        } catch { /* keep seed */ }
+        } catch { doc.syncLive = false; doc.notWritten = true; }
       }
     } else {
       // THE SYNC HOLE: file present, permission lapsed. Flag + treat as dirty so the guard protects it,
@@ -594,7 +714,7 @@ export async function resolveLaunch({ hadLocal }) {
     return 'work';
   }
 
-  if (hadLocal && hasContent()) { // resume in-progress Untitled
+  if (hadLocal && hasWorkingCopy()) { // resume the local working copy
     if (pendingBootUpgrade) { beginUpgrade({ ...pendingBootUpgrade }, { gesture: false }); pendingBootUpgrade = null; }
     else doc.dirty = true;
     notify(); return 'work';
@@ -614,10 +734,14 @@ export async function openChooser() { if (openChooserFn) await openChooserFn(); 
 const CHIP = {
   synced:        { cls: 'synced',      dot: true, label: (d) => `Synced${d.savedAt ? ` · saved ${fmtTime(d.savedAt)}` : ''}` },
   syncing:       { cls: 'syncing',     dot: true, label: () => 'Syncing…' },
-  unsaved:       { cls: 'unsaved',     dot: true, label: () => 'Unsaved — not on disk' },
+  'saving-local': { cls: 'syncing', dot: true, label: () => 'Saving in this browser…' },
+  saved:          { cls: 'synced', dot: true, label: () => 'Saved in this browser', title: 'The original file is unchanged. Use Save to write or download a plan file.' },
+  'plan-only':    { cls: 'synced', dot: true, label: () => 'Plan saved in this browser', title: 'Browser storage is full. The plan is recoverable, but undo history is kept only in this tab.' },
+  failed:         { cls: 'not-written', dot: true, label: () => 'Browser autosave failed — save a file', title: 'The plan is open, but this browser could not keep a recovery copy.' },
   'not-written': { cls: 'not-written', dot: true, label: () => 'Not written — reconnect', click: true },
   upgrade:       { cls: 'not-written', dot: true, label: () => 'Older format — review upgrade', click: true },
   reconnect:     { cls: 'reconnect',   dot: true, label: () => 'Reconnect to sync', click: true },
+  conflict:      { cls: 'not-written', dot: true, label: () => 'File changed — save a copy', click: true },
   locked:        { cls: 'locked',      dot: true, label: () => 'Read-only — open in another window' },
   off:           { cls: 'off',         dot: true, label: (d) => d.dirty ? 'Autosync off — unsaved' : 'Autosync off' },
   empty:         { cls: 'empty',       dot: false, label: () => 'Unsaved' },
@@ -627,7 +751,7 @@ const fmtTime = (iso) => { try { return new Date(iso).toLocaleTimeString([], { h
 export function mountDocument(el, { openChooser: ocf } = {}) {
   barEl = el; openChooserFn = ocf || null;
   subscribe(markDirty);
-  onSession(scheduleSave); // display prefs travel with the plan too
+  onSession(markDirty); // display prefs travel with the plan too
   render();
   return { getDoc, onDoc, newDocument, openViaPicker, openRecent, saveOrSaveAs, saveAs, rename, startDocRename, attemptReconnect, guardBeforeLeave, openChooser, loadFromText, resolveLaunch, setAutosync, isAutosync };
 }
@@ -651,10 +775,13 @@ function render(force = false) {
     <span class="doc-name${untitled ? ' untitled' : ''}" title="${esc(doc.name)}">
       <span class="doc-nm">${esc(doc.name)}</span>${doc.fileName ? `<span class="doc-ext">${esc(doc.fileName)}</span>` : ''}
     </span>
-    <span class="doc-chip ${c.cls}${c.click ? ' clickable' : ''}"${c.click ? ' role="button" title="Reconnect this file to resume syncing"' : ''}>
+    <span class="doc-chip ${c.cls}${c.click ? ' clickable' : ''}"${c.click ? ' role="button"' : ''}${c.title ? ` title="${esc(c.title)}"` : ''}>
       ${c.dot ? '<span class="doc-dt"></span>' : ''}${esc(c.label(doc))}
     </span>`;
-  if (c.click) barEl.querySelector('.doc-chip').addEventListener('click', () => (st === 'upgrade' ? runUpgradeConsent() : attemptReconnect({ silent: false })));
+  if (c.click) {
+    const action = st === 'upgrade' ? runUpgradeConsent : st === 'conflict' ? saveAs : attemptReconnect;
+    barEl.querySelector('.doc-chip').addEventListener('click', () => action());
+  }
 }
 
 /** Inline rename of the display name (Electron has no window.prompt — using it CRASHES the app).

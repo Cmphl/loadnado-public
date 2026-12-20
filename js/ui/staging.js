@@ -209,8 +209,9 @@ export function mountStaging(root, { onDragStart, onPalletDragStart, onEdit }) {
       else if (qs.keys.includes(key)) tile.classList.add('pm-queued');
       tile.style.borderLeftColor = unit.color;
       const sw = document.createElement('span'); sw.className = 'stg-sw'; paintSwatch(sw, unit, 14);
-      tile.innerHTML = `<div class="stg-body"><span class="stg-desc">${pallet.label}</span>`
+      tile.innerHTML = `<div class="stg-body"><span class="stg-desc"></span>`
         + `<span class="stg-dims">${cartons} carton${cartons === 1 ? '' : 's'} · ${round(fromCanonWeight(wt, wu))} ${wu} · click or drag to load</span></div>`;
+      tile.querySelector('.stg-desc').textContent = pallet.label;
       tile.prepend(sw);
       const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'stg-load';
       const t = target();

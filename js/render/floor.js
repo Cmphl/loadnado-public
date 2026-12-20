@@ -92,7 +92,7 @@ export function renderFloor(model, opts = {}) {
     // opaque white base (covers the free-floor pattern) → screen hue tint → B&W hatch → border
     parts.push(`<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="#fff"/>`);
     parts.push(`<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="${tint(color)}"/>`);
-    parts.push(`<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="url(#fh-${f.hatch || 'diag'})"/>`);
+    parts.push(`<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="url(#fh-${esc(f.hatch || 'diag')})"/>`);
     parts.push(`<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="1" fill="none" stroke="#1a2330" stroke-width="${hl ? 2.4 : 0.8}"/>`);
     // printed house ref — B&W identity, top of the footprint
     // Only the TOP piece of a column is labelled. Everything below it is under
@@ -214,7 +214,7 @@ function drawCallouts({ items, boxW, colX, rowH, headH, fscale }) {
     c.layers.slice().reverse().forEach((ly, i) => { // top of column first
       const ry = by + headH + i * rowH;
       parts.push(`<rect x="${(bx + 3).toFixed(1)}" y="${(ry + 0.8).toFixed(1)}" width="${sw.toFixed(1)}" height="${sw.toFixed(1)}" fill="${tint(ly.color)}" stroke="#1a2330" stroke-width="0.4"/>`);
-      parts.push(`<rect x="${(bx + 3).toFixed(1)}" y="${(ry + 0.8).toFixed(1)}" width="${sw.toFixed(1)}" height="${sw.toFixed(1)}" fill="url(#fh-${ly.hatch || 'diag'})"/>`);
+      parts.push(`<rect x="${(bx + 3).toFixed(1)}" y="${(ry + 0.8).toFixed(1)}" width="${sw.toFixed(1)}" height="${sw.toFixed(1)}" fill="url(#fh-${esc(ly.hatch || 'diag')})"/>`);
       const txt = ly.n > 1 ? `${ly.n}× ${ly.ref}` : ly.ref;
       parts.push(`<text x="${(bx + 4 + sw).toFixed(1)}" y="${(ry + rowH * 0.72).toFixed(1)}" class="cr-coref" style="font-size:${refFs.toFixed(2)}px">${esc(txt)}</text>`);
       // The load-order step, right-aligned. The map draws and labels the TOP of a column, so where a

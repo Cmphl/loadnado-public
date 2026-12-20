@@ -3,8 +3,8 @@
 // what the file holds cannot be worded one way on one surface and dropped on another.
 // No imports: hotkeys.js reads this too, and must not pull the plan state in to get a sentence.
 
-/** What a diagnostics file contains, said plainly — it is the whole plan, not a log. */
-export const DIAG_CONTENTS = 'The file contains your full plan, including customer and shipment details.';
+/** What the redacted diagnostics file contains. */
+export const DIAG_CONTENTS = 'The report includes the app version and summary counts, not the load plan. Review it before sharing.';
 
-/** Where the file goes. TBD until a support route exists; never a personal address. */
-export const SUPPORT_CONTACT = 'Support contact: TBD';
+/** Where to report an issue; never send diagnostics automatically. */
+export const SUPPORT_CONTACT = 'Report bugs or suggestions in Loadnado’s GitHub Issues.';

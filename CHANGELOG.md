@@ -4,6 +4,9 @@
 
 - Added an in-window Changelog accessible from the starting screen and the planner.
 - Documented trailer and pallet Auto-pack options in the public README.
+- Clarified when a plan is saved in the browser versus written to a linked file, and protected linked files from overwriting changes made elsewhere.
+- Added date and time options for naming new plan files and downloads.
+- Hardened plan imports, optional AI parsing, and diagnostic exports.
 
 ## 0.1.0 — Public source edition
 

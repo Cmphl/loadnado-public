@@ -1,13 +1,16 @@
 // ui/file-sync.js — the low-level File System Access (FSA) layer: stateless helpers that operate on
 // a handle you pass in. All document/session state (which file is active, whether sync is live) now
 // lives in ui/document.js; this file only knows how to pick, permission-check, read, and write a
-// handle. Where the API is absent (Firefox/Safari) fileSyncSupported() is false and the app falls
-// back to download/file-input (ui/plan-io.js). Put the .json in a synced folder (Drive/Dropbox/
+// handle. Opening and saving detect the two browser pickers independently and fall
+// back to a file input or download when the corresponding picker is unavailable. Put the .json in a synced folder (Drive/Dropbox/
 // OneDrive) for cross-device sync with no backend. Handles are structured-cloneable and cached in
 // IndexedDB by ui/recents.js so they reconnect next session (with a one-gesture permission grant).
 
-export const fileSyncSupported = () =>
-  typeof window !== 'undefined' && 'showSaveFilePicker' in window && 'showOpenFilePicker' in window;
+export const canOpenLinkedFile = () =>
+  typeof window !== 'undefined' && typeof window.showOpenFilePicker === 'function';
+
+export const canSaveLinkedFile = () =>
+  typeof window !== 'undefined' && typeof window.showSaveFilePicker === 'function';
 
 // Directory enumeration ("Open a folder" grant in the browser; the deferred Electron scan is a
 // separate native path). Feature-detected separately — some engines have file pickers but not this.
@@ -25,6 +28,25 @@ export async function pickSaveHandle(suggestedName = 'loadnado-plan.json') {
 export async function pickOpenHandle() {
   const [h] = await window.showOpenFilePicker({ types: PLAN_TYPES });
   return h;
+}
+
+/** Pick a read-only local copy when this browser cannot link a writable file. */
+export function pickPlanCopy() {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/json,.json';
+    input.hidden = true;
+    const finish = () => {
+      const file = input.files[0] || null;
+      input.remove();
+      resolve(file);
+    };
+    input.addEventListener('change', finish, { once: true });
+    input.addEventListener('cancel', finish, { once: true });
+    document.body.append(input);
+    input.click();
+  });
 }
 
 /** Prompt for a directory (browser "Open a folder" grant). Returns the directory handle. */
@@ -52,17 +74,34 @@ export async function readText(handle) {
   return file.text();
 }
 
-/** Write text through to a handle. Returns false (never throws) if permission lapsed or the write
- *  failed — the caller (document.js) turns that into the "not written / reconnect" state. */
-export async function writeText(handle, text) {
-  if (!handle) return false;
+/** A stable, origin-local revision marker for comparison across browser sessions. */
+export async function fileRevision(text) {
+  const bytes = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/** Replace a linked file only if it still matches the version we opened or last saved. */
+export async function writeText(handle, text, expectedRevision) {
+  let writable;
   try {
-    if ((await handle.queryPermission({ mode: 'readwrite' })) !== 'granted') return false;
-    const w = await handle.createWritable();
-    await w.write(text);
-    await w.close();
-    return true;
-  } catch (e) { console.warn('Loadnado: file write failed —', e.message); return false; }
+    if ((await handle.queryPermission({ mode: 'readwrite' })) !== 'granted') return { status: 'unavailable' };
+    if (!expectedRevision || await fileRevision(await readText(handle)) !== expectedRevision) return { status: 'conflict' };
+    const revision = await fileRevision(text);
+    writable = await handle.createWritable();
+    await writable.write(text);
+    // The browser stages this write until close(). Check again before replacing the file.
+    if (await fileRevision(await readText(handle)) !== expectedRevision) {
+      await writable.abort();
+      return { status: 'conflict' };
+    }
+    await writable.close();
+    return { status: 'saved', revision };
+  } catch (e) {
+    if (writable) await writable.abort().catch(() => {});
+    console.warn('Loadnado: file write failed —', e.message);
+    return { status: 'unavailable' };
+  }
 }
 
 /** List validated .json plan handles in a directory (browser folder grant / future scan). Best-effort. */

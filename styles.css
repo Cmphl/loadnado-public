@@ -843,8 +843,8 @@ main.app.wk-no-dock #dock-groups { display: none; }
 .set-sub { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .ai-set-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .ai-set-key { flex: 1 1 220px; min-width: 180px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; font-family: ui-monospace, Menlo, monospace; }
-.ai-set-model { padding: 6px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; }
-.ai-set-note { margin: 6px 0 0; font-size: 11px; color: var(--muted); }
+.ai-set-model, #save-file-name-format { padding: 6px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; }
+.ai-set-note, .set-note { margin: 6px 0 0; font-size: 11px; color: var(--muted); }
 .tools > section { margin-bottom: 16px; }
 #settings-modal .set-body > section + section { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
 .eq-set-note { margin: 0 0 8px; font-size: 11px; color: var(--muted); }

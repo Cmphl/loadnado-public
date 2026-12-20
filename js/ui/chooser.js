@@ -41,7 +41,13 @@ export function mountChooser(handlers) {
   };
 
   // Any handler that succeeds dismisses the chooser; a false/aborted result leaves it open.
-  const run = async (fn) => { const ok = await fn(); if (ok !== false) close(); };
+  const run = async (fn) => {
+    try { if (await fn() !== false) close(); }
+    catch (err) {
+      const feedback = back?.querySelector('.ch-error');
+      if (feedback) feedback.textContent = err.message || 'Could not open the plan.';
+    }
+  };
 
   async function open() {
     if (back) return new Promise((res) => { resolveOpen = res; });
@@ -66,7 +72,7 @@ export function mountChooser(handlers) {
     const canFolder = fileSync.supportsDirectory() && handlers.onOpenFolder;
     const actions = `
       <div class="ch-actions">
-        ${fileSync.fileSyncSupported() ? '<button type="button" class="ch-btn" data-act="file">Open a file…</button>' : '<button type="button" class="ch-btn" data-act="file">Open a file…</button>'}
+        <button type="button" class="ch-btn" data-act="file">Open a file…</button>
         ${canFolder ? '<button type="button" class="ch-btn" data-act="folder">Open a folder…</button>' : ''}
         <button type="button" class="ch-btn primary" data-act="new">＋ New load</button>
       </div>`;
@@ -78,7 +84,7 @@ export function mountChooser(handlers) {
       <div class="ch-empty">
         <div class="ch-empty-ico">🗀</div>
         <h4>No saved loads found</h4>
-        <p>Start a new load, or open one from anywhere on this device. New loads stay <b>Untitled</b> until you save — that first save names the file and turns on auto-sync.</p>
+        <p>Start a new load, or open one from anywhere on this device. Save a plan file to keep a portable copy. Browsers with file linking can write changes back to it.</p>
       </div>`;
     return `<div class="chooser-card" role="dialog" aria-label="Open a load">
       <div class="ch-top">
@@ -86,7 +92,9 @@ export function mountChooser(handlers) {
         ${actions}
       </div>
       ${body}
+      <p class="ch-error" role="status"></p>
       <button type="button" class="foot-terms ch-changelog">Changelog</button>
+      <a class="foot-terms" href="https://github.com/Cmphl/loadnado-public/issues" target="_blank" rel="noopener noreferrer">Feedback</a>
     </div>`;
   }
 

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.openai.com; base-uri 'none'; form-action 'self'; object-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Loadnado</title>
   <link rel="stylesheet" href="./styles.css">
@@ -61,6 +62,17 @@
     <div class="set-card" role="dialog" aria-label="Settings">
       <div class="set-head"><h3 class="set-title">Settings</h3><button type="button" class="set-close" aria-label="Close">✕</button></div>
       <div class="set-body">
+        <section id="file-name-settings">
+          <h4 class="set-sub"><label for="save-file-name-format">Save file names</label></h4>
+          <select id="save-file-name-format" aria-describedby="save-file-name-note save-file-name-example">
+            <option value="name">Plan name</option>
+            <option value="name-date">Plan name + date</option>
+            <option value="name-date-time">Plan name + date and time</option>
+            <option value="date-name">Date + plan name</option>
+          </select>
+          <p class="set-note" id="save-file-name-example">Example: <output for="save-file-name-format"></output></p>
+          <p class="set-note" id="save-file-name-note">Uses your local time for new files and downloads. Saving to a linked file keeps its name.</p>
+        </section>
         <section id="ai-settings"><!-- OpenAI key + model config (moved here from Detailed entry) --></section>
         <section id="equipment-settings"><!-- editable per-equipment gross weight limit table --></section>
         <section id="beta-settings"><!-- opt-in switches for unfinished features (ui/beta.js) --></section>

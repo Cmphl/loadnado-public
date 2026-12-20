@@ -27,7 +27,9 @@ const PREFERRED_PORTS = [8981, 8982, 8983, 8984, 8985];
  */
 function startServer(root, ports = PREFERRED_PORTS) {
   const makeServer = () => http.createServer((req, res) => {
-    const url = decodeURIComponent(req.url.split('?')[0]);
+    let url;
+    try { url = decodeURIComponent(req.url.split('?')[0]); }
+    catch { res.writeHead(400, { 'content-type': 'text/plain' }).end('Invalid path'); return; }
     const rel = path.normalize(url === '/' ? '/index.html' : url).replace(/^(\.\.[/\\])+/, '');
     fs.readFile(path.join(root, rel), (err, data) => {
       if (err) { res.writeHead(404, { 'content-type': 'text/plain' }); res.end('Not found'); }

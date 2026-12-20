@@ -140,7 +140,7 @@ function editHtml(truckId) {
     const r = byId.get(id); if (!r) return '';
     const sw = { color: r.group?.color, hatch: r.group?.hatch };
     const d = r.item;
-    return `<li class="cr-oi${conf.has(id) ? ' conflict' : ''}" data-id="${id}" data-i="${i}">
+    return `<li class="cr-oi${conf.has(id) ? ' conflict' : ''}" data-id="${esc(id)}" data-i="${i}">
       <span class="cr-oi-n">${i + 1}</span>${swatch(sw, 16)}
       <span class="cr-oi-ref">${esc(houseRefOf(r)) || '—'}</span>
       <span class="cr-oi-dim">${Math.round(fromCanonLength(d.l, lu))}×${Math.round(fromCanonLength(d.w, lu))}×${Math.round(fromCanonLength(d.h, lu))} ${lu}</span>
@@ -171,7 +171,7 @@ export function mountCrewReport(root) {
     if (!model) { root.innerHTML = ''; return false; }
     const trailers = containersForWorkspace('trailer');
     const trTabs = trailers.length > 1
-      ? `<div class="cr-trtabs cr-noprint">${trailers.map((t) => `<button type="button" class="cr-trtab${t.id === activeId ? ' active' : ''}" data-id="${t.id}">${esc(t.label)}</button>`).join('')}</div>`
+      ? `<div class="cr-trtabs cr-noprint">${trailers.map((t) => `<button type="button" class="cr-trtab${t.id === activeId ? ' active' : ''}" data-id="${esc(t.id)}">${esc(t.label)}</button>`).join('')}</div>`
       : '';
     root.innerHTML = `<div class="cr-backdrop">
       <div class="cr-bar">

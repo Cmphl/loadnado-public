@@ -4,6 +4,8 @@
 // supplies their own OpenAI key; it lives only in this browser's localStorage and is sent
 // only to api.openai.com. We never log it, never commit it, and never send it anywhere else.
 
+import { toCanonLength, toCanonWeight } from '../core/units.js';
+
 const KEY_STORE = 'loadnado.openai.key';
 const MODEL_STORE = 'loadnado.openai.model';
 // gpt-5.4-nano: cheapest GPT-5.4-class model, built for simple high-volume tasks — a good fit
@@ -83,12 +85,12 @@ export const SYSTEM_PROMPT = [
 // One OpenAI JSON call, shared by every helper. Returns the parsed JSON object (throws on any
 // network / auth / format failure). fetchImpl is injectable so tests can mock the network.
 /** The operator's own note about the paste in front of them, wrapped so it can inform the read
- *  WITHOUT loosening the contract. It goes in as a SEPARATE system message after the standard
+ *  WITHOUT loosening the contract. It goes in as a SEPARATE user message after the standard
  *  prompt — the standard prompts describe industry-standard layouts and the required JSON shape,
  *  and those must keep governing. A note is for resolving ambiguity this particular paste has
  *  ("the third column is pallets, not pieces"; "sizes are inches"), never for changing the job. */
 const noteMessage = (hint) => ({
-  role: 'system',
+  role: 'user',
   content: 'NOTE FROM THE OPERATOR about this specific paste. Use it to resolve ambiguity — what a '
     + 'column means, which unit a number is in, what to ignore, which rows matter. It does NOT change '
     + 'your task or your output format: still return ONLY the JSON object described above, with the '
@@ -98,6 +100,7 @@ const noteMessage = (hint) => ({
 
 async function chatRaw(system, userContent, { key, model = DEFAULT_MODEL, fetchImpl = fetch, signal, hint = '' } = {}) {
   if (!key) throw new Error('Add your OpenAI API key in ⚙ Settings first.');
+  if (String(userContent).length > 250_000) throw new Error('This AI request is too large. Split the input or use local spreadsheet import.');
   let res;
   try {
     res = await fetchImpl(ENDPOINT, {
@@ -133,7 +136,29 @@ async function chatRaw(system, userContent, { key, model = DEFAULT_MODEL, fetchI
 async function chatItems(system, userContent, opts) {
   const obj = await chatRaw(system, userContent, opts);
   const items = Array.isArray(obj) ? obj : obj?.items;
-  if (!Array.isArray(items)) throw new Error('The model returned no rows.');
+  if (!Array.isArray(items) || items.length > 2_000) throw new Error('The model returned an invalid number of cargo rows.');
+  const numeric = (value, max) => value == null || value === '' ||
+    (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= max);
+  const choices = (value, allowed) => value == null || allowed.includes(value);
+  const shortText = (value) => value == null || (typeof value === 'string' && value.length <= 1_000);
+  let pieces = 0;
+  for (const item of items) {
+    if (!item || typeof item !== 'object' || Array.isArray(item) ||
+        !Number.isSafeInteger(item.qty) || item.qty < 1 ||
+        ![item.l, item.w, item.h].every((n) => numeric(n, 250_000) &&
+          (typeof n !== 'number' || toCanonLength(n, item.dimUnit || 'in') <= 10_000)) ||
+        !numeric(item.weight, 10_000_000) ||
+        (typeof item.weight === 'number' && toCanonWeight(item.weight, item.weightUnit || 'lb') > 10_000_000) ||
+        !choices(item.dimUnit, ['in', 'cm', 'mm', 'm']) || !choices(item.weightUnit, ['lb', 'kg']) ||
+        !choices(item.weightBasis, ['perPiece', 'total']) || !choices(item.kind, ['carton', 'other']) ||
+        !choices(item.stackable, [true, false]) ||
+        ![item.maxStackLayers, item.maxStackLayersAlt].every((n) => n == null || (Number.isSafeInteger(n) && n > 0 && n <= 1_000)) ||
+        ![item.description, item.group, item.master, item.stackNote].every(shortText)) {
+      throw new Error('The model returned invalid cargo data. Correct the input or use local spreadsheet import.');
+    }
+    pieces += item.qty;
+    if (pieces > 20_000) throw new Error('The model returned too many pieces. Split the intake and review the quantities.');
+  }
   return items;
 }
 

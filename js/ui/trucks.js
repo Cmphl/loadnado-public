@@ -149,7 +149,7 @@ export function mountTrucks(root) {
       const hidden = session.hiddenTrucks.has(t.id);
       const tab = document.createElement('div');
       tab.className = 'trk-tab' + (t.id === state.activeTruckId ? ' active' : '') + (hidden ? ' hidden' : '');
-      tab.innerHTML = `<span class="trk-name">${t.label}</span><span class="trk-count">${n}</span>`;
+      tab.innerHTML = `<span class="trk-name">${esc(t.label)}</span><span class="trk-count">${n}</span>`;
       tab.addEventListener('click', () => setActiveTruck(t.id));
       if (palletize) { // right-click a pallet tab → duplicate the whole built pallet
         tab.addEventListener('contextmenu', (e) => {

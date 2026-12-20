@@ -6,11 +6,23 @@
 
 const dv = (buf) => new DataView(buf);
 const td = new TextDecoder('utf-8');
+const MAX_ENTRY_BYTES = 32 * 1024 * 1024;
 
 /** Inflate a raw DEFLATE byte range (ZIP method 8) using the browser's DecompressionStream. */
 async function inflateRaw(bytes) {
   const ds = new DecompressionStream('deflate-raw');
-  const stream = new Blob([bytes]).stream().pipeThrough(ds);
+  let expanded = 0;
+  const limit = new TransformStream({
+    transform(chunk, controller) {
+      expanded += chunk.byteLength;
+      if (expanded > MAX_ENTRY_BYTES) {
+        controller.error(new Error('The expanded spreadsheet is too large. Split the workbook and try again.'));
+        return;
+      }
+      controller.enqueue(chunk);
+    },
+  });
+  const stream = new Blob([bytes]).stream().pipeThrough(ds).pipeThrough(limit);
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
@@ -50,6 +62,7 @@ async function readEntry(buf, entry) {
   const nameLen = view.getUint16(lo + 26, true);
   const extraLen = view.getUint16(lo + 28, true);
   const dataStart = lo + 30 + nameLen + extraLen;
+  if (entry.compSize > MAX_ENTRY_BYTES) throw new Error('The spreadsheet entry is too large.');
   const raw = new Uint8Array(buf, dataStart, entry.compSize);
   if (entry.method === 0) return raw.slice();          // stored
   if (entry.method === 8) return inflateRaw(raw);      // deflate

@@ -91,7 +91,7 @@ console.log('crash: no write without the user');
   ok(!r.overlayUp, 'and nothing else blocks the app — a task\'s progress overlay is closed, not left up');
   const html = r.notice?.innerHTML || '';
   ok(html.includes(TEXT.DIAG_CONTENTS), 'the notice says plainly what the file holds');
-  ok(html.includes('Support contact: TBD') && TEXT.SUPPORT_CONTACT === 'Support contact: TBD', 'the support contact reads "Support contact: TBD"');
+  ok(html.includes(TEXT.SUPPORT_CONTACT) && TEXT.SUPPORT_CONTACT.includes('GitHub Issues'), 'the notice points to public project feedback');
   ok(!/@[\w-]+\.\w/.test(html), 'and no e-mail address appears in it');
   ok(/Export diagnostics/.test(html), 'the export is a button the user presses');
   ok(r.afterExport.length === 1 && /^download loadnado-crash/.test(r.afterExport[0]), `pressing Export writes exactly one file (${JSON.stringify(r.afterExport)})`);

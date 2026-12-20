@@ -57,6 +57,8 @@ Open [http://localhost:8080](http://localhost:8080).
 
 **Does cargo data leave my browser?** Manual planning and standard spreadsheet import run locally. If you opt into AI import, the selected input goes directly to OpenAI using your API key.
 
+**Can I save changes to the same file?** Open the planner directly in a current Chrome or Edge tab, choose **Open**, and allow editing when the browser asks. When the file is linked, **Save** writes back to it and Auto-sync can keep it updated. If the browser opens a copy instead, the toolbar shows **Download copy** (or **Save As…** where available). That does not change the original file.
+
 **How do I move a plan to another browser or computer?** Save a portable plan file and open it on the other device. Autosaves stay in the browser and site origin where you made them.
 
 **Can I use the weight figures to certify a load?** No. Fit and weight estimates are planning aids. Verify actual cargo, equipment, and applicable limits before loading or dispatch.

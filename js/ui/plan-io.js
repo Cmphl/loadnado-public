@@ -4,13 +4,13 @@
 // Access) still get a plain file-input open + download save through the document controller.
 
 import { state, resetState } from '../core/state.js';
+import { canSaveLinkedFile } from './file-sync.js';
 import { buildPlanSheets } from '../core/export.js';
 import { buildXlsx } from '../core/xlsx.js';
 import { openReport, openMaster } from './report.js';
 import { openCrewReport } from './crew-report.js';
 import { openLabelDialog } from './label-order.js';
 import { session } from './session.js';
-import { fileSyncSupported } from './file-sync.js';
 import { ICON } from './icons.js';
 import { buildDiagnostics, downloadJson } from './diagnostics.js';
 import { DIAG_CONTENTS } from './diagnostics-text.js';
@@ -38,7 +38,7 @@ export function mountPlanBar(root, { doc } = {}) {
     </div>
     <span class="pb-status" aria-live="polite"></span>
     <button type="button" class="pb-btn pb-danger pb-clear" title="Remove all cargo, groups, trailers, and placements">${ICON.trash}<span>Clear</span></button>
-    <input type="file" class="pb-fileinput" accept="application/json,.json" hidden>`;
+`;
 
   let statusTimer = null;
   const status = (t) => {
@@ -62,16 +62,29 @@ export function mountPlanBar(root, { doc } = {}) {
   });
 
   // --- Save / Open: delegate to the document controller (FSA → sync; else download / file-input) ---
-  root.querySelector('.pb-save').addEventListener('click', async () => { if (await doc.saveOrSaveAs()) status('Saved ✓'); });
-  root.querySelector('.pb-open').addEventListener('click', async () => {
-    if (fileSyncSupported()) { if (await doc.openViaPicker()) status('Loaded · syncing'); }
-    else root.querySelector('.pb-fileinput').click();
+  const saveButton = root.querySelector('.pb-save');
+  const refreshSaveLabel = ({ handle }) => {
+    const label = handle ? 'Save' : canSaveLinkedFile() ? 'Save As…' : 'Download copy';
+    saveButton.querySelector('span').textContent = label;
+    saveButton.title = handle ? 'Write changes to the linked plan file' : 'Save a separate plan file';
+  };
+  refreshSaveLabel(doc.getDoc());
+  doc.onDoc(refreshSaveLabel);
+  saveButton.addEventListener('click', async () => {
+    const result = await doc.saveOrSaveAs();
+    if (result === 'download') status('Download requested');
+    else if (result) status('Saved to file');
+    else if (doc.getDoc().status === 'not-written') status('Allow editing to save to the linked file');
   });
-  root.querySelector('.pb-fileinput').addEventListener('change', (e) => {
-    const file = e.target.files[0]; if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => { try { doc.loadFromText(reader.result); status('Loaded ✓'); } catch (err) { status('Open failed: ' + err.message); } };
-    reader.readAsText(file); e.target.value = '';
+  root.querySelector('.pb-open').addEventListener('click', async () => {
+    try {
+      if (await doc.openViaPicker()) {
+        const opened = doc.getDoc();
+        status(opened.handle ? 'Plan opened' :
+          opened.localSave === 'failed' ? 'Plan opened — browser autosave failed' : 'Plan opened as a browser copy');
+      }
+    }
+    catch (err) { status('Open failed: ' + err.message); }
   });
 
   // In-page confirm (not window.confirm): the desktop build's native dialog returns keyboard focus
@@ -89,8 +102,7 @@ export function mountPlanBar(root, { doc } = {}) {
     status('Cleared');
   });
 
-  // Manual diagnostics export (Ctrl/Cmd+Shift+D, listed in ⌨ Shortcuts): the FULL serialized plan +
-  // environment. A deliberate key press is the user's choice; the status line says what was written.
+  // A deliberate shortcut exports a redacted support summary, not the load plan.
   window.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'D' || e.key === 'd')) {
       e.preventDefault();

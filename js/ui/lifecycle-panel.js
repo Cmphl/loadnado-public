@@ -185,7 +185,7 @@ function openShippedArchive() {
       return `<div class="lc-arch-tr">
         <div class="lc-arch-trhead"><span>${esc(t.label)}</span>
           <span class="lc-arch-sum">${pieces} pc · ${fmtWt(fromCanonWeight(wt, wu))} ${wu}</span>
-          <button type="button" class="lc-arch-unship" data-truck="${t.id}">Unship all</button></div>
+          <button type="button" class="lc-arch-unship" data-truck="${esc(t.id)}">Unship all</button></div>
         <table class="lc-arch-t"><thead><tr><th>Qty</th><th>Description</th><th>L×W×H</th><th class="r">Wt ea</th></tr></thead>
           <tbody>${buckets.map((b) => `<tr><td>${b.n}</td><td>${esc(b.it.description || '(no description)')}</td><td>${dims(b.it)}</td><td class="r">${fmtWt(fromCanonWeight(b.it.weight, wu))}</td></tr>`).join('')}</tbody>
         </table></div>`;

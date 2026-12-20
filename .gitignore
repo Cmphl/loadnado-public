@@ -4,6 +4,8 @@ node_modules/
 # Build output.
 desktop/dist/
 desktop/www/
+/web-dist/
+/.wrangler/
 
 .env
 .env.*

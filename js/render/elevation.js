@@ -47,7 +47,7 @@ export function wallElevation(wall, truck, opts = {}) {
     const refFs = Math.min(5, (bw - 2) / Math.max(4, ref.length * 0.62));
     parts.push(`<rect x="${x}" y="${by.toFixed(1)}" width="${bw}" height="${bh}" fill="#fff"/>`);
     parts.push(`<rect x="${x}" y="${by.toFixed(1)}" width="${bw}" height="${bh}" fill="${tint(color)}"/>`);
-    parts.push(`<rect x="${x}" y="${by.toFixed(1)}" width="${bw}" height="${bh}" fill="url(#fh-${hatch})"/>`);
+    parts.push(`<rect x="${x}" y="${by.toFixed(1)}" width="${bw}" height="${bh}" fill="url(#fh-${esc(hatch)})"/>`);
     parts.push(`<rect x="${x}" y="${by.toFixed(1)}" width="${bw}" height="${bh}" rx="1" fill="none" stroke="#1a2330" stroke-width="0.8"/>`);
     if (ref && bw > 10 && bh > 9) parts.push(`<text x="${(x + bw / 2).toFixed(1)}" y="${(by + refFs + 0.6).toFixed(1)}" class="cr-fref" style="font-size:${refFs.toFixed(2)}px">${esc(ref)}</text>`);
     // A carton riding a pallet did NOT go on as its own load step, and its face

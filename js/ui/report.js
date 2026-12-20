@@ -35,7 +35,7 @@ let host = null; // the dialog root (singleton)
 /** Colour+hatch swatch — the B&W-safe identity mark (the hatch survives grayscale, hue enhances). */
 function swatchHtml(color, hatch) {
   const h = HATCH[hatch] || HATCH.diag;
-  return `<span class="rep-sw" style="background-color:${tint(color)};background-image:${h.img};background-size:${h.size};border-color:${color}"></span>`;
+  return `<span class="rep-sw" style="background-color:${tint(color)};background-image:${h.img};background-size:${h.size};border-color:${esc(color)}"></span>`;
 }
 
 /** Stack-rule pictograms for a consolidated row (language-independent, print-safe). */
@@ -1371,7 +1371,7 @@ export function mountReport(root) {
     if (!rep) { root.innerHTML = ''; return false; }
     const trailers = containersForWorkspace('trailer');
     const tabs = trailers.length > 1
-      ? `<div class="rep-trtabs rep-noprint">${trailers.map((t) => `<button type="button" class="rep-trtab${t.id === activeId ? ' active' : ''}" data-id="${t.id}">${esc(t.label)}</button>`).join('')}`
+      ? `<div class="rep-trtabs rep-noprint">${trailers.map((t) => `<button type="button" class="rep-trtab${t.id === activeId ? ' active' : ''}" data-id="${esc(t.id)}">${esc(t.label)}</button>`).join('')}`
         + `<button type="button" class="rep-trtab rep-master-btn" title="Master manifest across all trailers">Master ▸</button></div>`
       : '';
     // L5 — the title named the same trailer the pills beside it already showed. The pills win,
@@ -1393,7 +1393,7 @@ export function mountReport(root) {
     if (!master) { root.innerHTML = ''; return false; }
     // Trailer picker (excluded from print): toggles which trailers the master spans.
     const picker = `<div class="rep-trtabs rep-noprint rep-picker">${trailers.map((t) =>
-      `<label class="rep-pick"><input type="checkbox" data-id="${t.id}"${sel.includes(t.id) ? ' checked' : ''}>${esc(t.label)}</label>`).join('')
+      `<label class="rep-pick"><input type="checkbox" data-id="${esc(t.id)}"${sel.includes(t.id) ? ' checked' : ''}>${esc(t.label)}</label>`).join('')
       }<button type="button" class="rep-trtab rep-single-btn" title="Back to single-trailer report">◂ Single</button></div>`;
     root.innerHTML = shell('Master manifest', picker, masterHtml(master));
     root.dataset.pdfname = `loadnado-master-manifest-${sel.length}-trailers.pdf`;

@@ -65,7 +65,7 @@ export const HATCH_SPACE = { css: 'screen', canvas: 'screen', svg: 'cargo' };
 export const HATCH_NAMES = Object.keys(HATCH_SPEC).filter((k) => !HATCH_SPEC[k].svgOnly);
 
 /** Look up a spec, falling back to `diag` the way every call site already does. */
-export const specOf = (name) => HATCH_SPEC[name] || HATCH_SPEC.diag;
+export const specOf = (name) => Object.hasOwn(HATCH_SPEC, name) ? HATCH_SPEC[name] : HATCH_SPEC.diag;
 
 // ---------------------------------------------------------------------------------------------
 // ISO realisation — which patterns the 3D view may paint on a cargo FACE, and how a load's groups
@@ -175,8 +175,9 @@ function svgBody(s, t) {
 
 /** One <pattern> def for a hatch name. id is `fh-<name>` — stable across renderers. */
 export function svgHatchDef(name) {
-  const s = specOf(name), t = svgTile(s);
-  return `<pattern id="fh-${name}" patternUnits="userSpaceOnUse" width="${t}" height="${t}">${svgBody(s, t)}</pattern>`;
+  const safeName = Object.hasOwn(HATCH_SPEC, name) ? name : 'diag';
+  const s = specOf(safeName), t = svgTile(s);
+  return `<pattern id="fh-${safeName}" patternUnits="userSpaceOnUse" width="${t}" height="${t}">${svgBody(s, t)}</pattern>`;
 }
 
 // ---------------------------------------------------------------------------------------------

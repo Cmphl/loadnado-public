@@ -37,7 +37,7 @@ function noteCrash(kind, err) {
     at: new Date().toISOString(),
   };
   let diag = null;
-  try { diag = buildDiagnostics({ crash, progress: progress.snapshot(), recentSteps: progress.recent() }); }
+  try { diag = buildDiagnostics({ crash }); }
   catch (e2) { console.error('Loadnado: could not assemble diagnostics —', e2); }
   window.__loadnadoLastCrash = diag; // in memory only: the Export button and the console read it
   // Log the failure (the diagnostics' recent steps keep it), then CLOSE the progress overlay. Its

@@ -16,6 +16,7 @@ import { mountVerifyCard } from './ui/verify-card.js';
 import { mountAiSettings } from './ui/ai.js';
 import { mountEquipmentSettings } from './ui/equipment-settings.js';
 import { mountBetaSettings } from './ui/beta-settings.js';
+import { mountFileNameSettings } from './ui/file-names.js';
 import { mountStaging } from './ui/staging.js';
 import { mountTrucks } from './ui/trucks.js';
 import { mountManifest } from './ui/manifest.js';
@@ -25,7 +26,6 @@ import { mountTrailerViews } from './render/trailer-views.js';
 import { mountPlanBar } from './ui/plan-io.js';
 import { mountDocument, restoreLocal, consumePendingHistory } from './ui/document.js';
 import { mountChooser } from './ui/chooser.js';
-import { fileSyncSupported } from './ui/file-sync.js';
 import { mountEditDialog } from './ui/edit-dialog.js';
 import { mountReport } from './ui/report.js';
 import { mountCrewReport } from './ui/crew-report.js';
@@ -77,6 +77,7 @@ async function boot() {
   mountStaging(document.getElementById('staging'), { onDragStart: views.startDragFromStaging, onPalletDragStart: views.startPalletDrag, onEdit: editDialog.open });
   mountManifest(document.getElementById('manifest'));
   mountVerifyCard(document.getElementById('verify'));   // vestigial: mounted into a hidden holder, disabled in UI
+  mountFileNameSettings(document.getElementById('file-name-settings'));
   mountAiSettings(document.getElementById('ai-settings')); // now lives in the header ☰ → Settings popup
   mountEquipmentSettings(document.getElementById('equipment-settings')); // editable per-equipment gross weight limits
   mountBetaSettings(document.getElementById('beta-settings'));         // opt-in switches for unfinished features
@@ -92,7 +93,7 @@ async function boot() {
     onChangelog: openChangelog,
     onNew: () => docCtl.newDocument(),
     onOpenRecent: (id) => docCtl.openRecent(id),
-    onOpenFile: () => (fileSyncSupported() ? docCtl.openViaPicker() : Promise.resolve(false)),
+    onOpenFile: () => docCtl.openViaPicker(),
   });
   docCtl = mountDocument(document.getElementById('doc-bar'), { openChooser: chooser.open });
   mountWorkspaceRail(document.getElementById('wk-rail'), { doc: docCtl }); // activity rail + header ☰ File menu
@@ -111,7 +112,6 @@ async function boot() {
   progress.step('Ready', 1);
   await tick();
   progress.end();
-  console.log('Loadnado mounted', state);
 
   // Launch fallback chain (after the loading overlay clears): reopen last valid recent → work;
   // else resume in-progress local work; else show the chooser (Esc → fresh Untitled).

@@ -51,7 +51,7 @@ node serve.mjs
 
 Open [http://localhost:8080](http://localhost:8080).
 
-**loadnado.com coming soon.**
+**[Open the live planner at loadnado.com](https://loadnado.com/).**
 
 ## FAQ
 

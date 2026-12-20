@@ -7,6 +7,7 @@
 - Clarified when a plan is saved in the browser versus written to a linked file, and protected linked files from overwriting changes made elsewhere.
 - Added date and time options for naming new plan files and downloads.
 - Hardened plan imports, optional AI parsing, and diagnostic exports.
+- Opened the planner directly for first-time visitors instead of showing an empty file chooser.
 
 ## 0.1.0 — Public source edition
 

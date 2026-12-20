@@ -28,7 +28,7 @@ function rel(iso) {
 
 /**
  * @param {{onOpenRecent:(id)=>Promise<bool>, onNew:()=>Promise<any>, onOpenFile:()=>Promise<bool>, onOpenFolder?:()=>Promise<bool>, onChangelog:()=>Promise<void>}} handlers
- * @returns {{open:()=>Promise<void>, close:()=>void}}
+ * @returns {{open:(recentFiles?:Array)=>Promise<void>, close:()=>void}}
  */
 export function mountChooser(handlers) {
   let back = null, rows = [], sel = 0, resolveOpen = null;
@@ -49,9 +49,9 @@ export function mountChooser(handlers) {
     }
   };
 
-  async function open() {
+  async function open(recentFiles) {
     if (back) return new Promise((res) => { resolveOpen = res; });
-    const list = await recents.listRecents();
+    const list = recentFiles ?? await recents.listRecents();
     // Query permission per row (cheap, no file read) to flag lapsed handles → "Reconnect".
     rows = await Promise.all(list.map(async (r) => ({
       ...r,

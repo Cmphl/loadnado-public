@@ -667,7 +667,8 @@ function upgradeDialog({ fromVersion, corruption, backupName, downloaded }) {
  * Resolve what to show on startup:
  *   1. valid last recent  → adopt it (localStorage holds the latest state) + silent reconnect → work
  *   2. else local content → resume it as an in-progress Untitled (never lose unsaved work) → work
- *   3. else               → chooser (populated from recents, or empty) ; Esc → Untitled
+ *   3. else has recents   → chooser; Esc → Untitled
+ *   4. else              → fresh planner
  * @param {{hadLocal:boolean}} opts
  */
 export async function resolveLaunch({ hadLocal }) {
@@ -720,10 +721,13 @@ export async function resolveLaunch({ hadLocal }) {
     notify(); return 'work';
   }
 
-  // Nothing to reopen → the chooser (populated or empty).
   notify();
-  if (openChooserFn) await openChooserFn();
-  return 'chooser';
+  const recentFiles = (await recents.listRecents()).filter((row) => row.handle);
+  if (openChooserFn && recentFiles.length) {
+    await openChooserFn(recentFiles);
+    return 'chooser';
+  }
+  return 'work';
 }
 
 /** Open the launch chooser on demand (menu "Open load…"); guards the current doc first. */

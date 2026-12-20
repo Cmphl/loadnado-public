@@ -4,7 +4,7 @@
 
 Built by a logistics professional with more than seven years of experience in international and domestic logistics and transportation, and shaped by feedback from colleagues in the international shipping community.
 
-[Run the planner locally](#run-the-planner) · [License](LICENSE) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/Cmphl/loadnado-public/issues)
+**[Open Loadnado](https://loadnado.com/)** · [Run locally](#run-the-planner) · [License](LICENSE) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/Cmphl/loadnado-public/issues)
 
 ![Trailer plan in staging](image.png)
 
@@ -50,8 +50,6 @@ node serve.mjs
 ```
 
 Open [http://localhost:8080](http://localhost:8080).
-
-**[Open the live planner at loadnado.com](https://loadnado.com/).**
 
 ## FAQ
 

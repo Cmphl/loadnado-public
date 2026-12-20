@@ -113,8 +113,7 @@ async function boot() {
   await tick();
   progress.end();
 
-  // Launch fallback chain (after the loading overlay clears): reopen last valid recent → work;
-  // else resume in-progress local work; else show the chooser (Esc → fresh Untitled).
+  // After loading: reopen the last file, recover local work, show recents, or start in the planner.
   await docCtl.resolveLaunch({ hadLocal });
 }
 // Gear toggle: the AI key + group-verification cards live in a collapsed panel so they

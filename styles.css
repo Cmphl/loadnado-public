@@ -917,6 +917,24 @@ main.app.wk-no-dock #dock-groups { display: none; }
 #changelog-dialog h2 { margin: 0 0 16px; }
 .changelog-body { line-height: 1.5; }
 .changelog-body ul { padding-inline-start: 24px; }
+#feedback-dialog { box-sizing: border-box; width: min(540px, 94vw); max-height: 90vh; padding: 20px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+#feedback-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+#feedback-dialog h2 { margin: 0 0 8px; }
+#feedback-dialog p { font-size: 13px; line-height: 1.45; }
+.feedback-fields { display: grid; gap: 8px; border: 0; padding: 0; margin: 16px 0 0; min-width: 0; }
+.feedback-fields label { font-size: 13px; }
+.feedback-fields label span, .feedback-status { color: var(--muted); }
+.feedback-fields[hidden] { display: none; }
+.feedback-fields input:not([type="checkbox"]), .feedback-fields textarea { display: block; width: 100%; box-sizing: border-box; padding: 8px; font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line-strong); border-radius: 6px; }
+.feedback-fields input:not([type="checkbox"]) { margin-top: 5px; }
+.feedback-fields textarea { resize: vertical; }
+.feedback-check { display: flex; align-items: center; gap: 6px; }
+.feedback-review h3 { font-size: 15px; }
+.feedback-issue-body { margin: 8px 0 0; padding: 8px; max-height: 220px; overflow: auto; background: var(--bg); white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 6px; }
+.feedback-actions { align-items: center; justify-content: flex-end; flex-wrap: wrap; padding: 4px 0 0; }
+.feedback-actions .feedback-github { text-decoration: none; }
+.feedback-actions .tm-full { background: var(--panel); }
+.feedback-actions button:disabled { opacity: .6; cursor: not-allowed; }
 .tm-backdrop { position: fixed; inset: 0; background: rgba(20,30,45,0.45); display: flex; align-items: center; justify-content: center; z-index: 70; padding: 20px; }
 .tm-backdrop[hidden] { display: none; }
 .tm-card { background: var(--panel); border-radius: 10px; width: min(720px, 94vw); max-height: 86vh; display: flex; flex-direction: column; box-shadow: 0 10px 40px rgba(0,0,0,0.28); }

@@ -8,6 +8,7 @@
 - Added date and time options for naming new plan files and downloads.
 - Hardened plan imports, optional AI parsing, and diagnostic exports.
 - Opened the planner directly for first-time visitors instead of showing an empty file chooser.
+- Added in-planner public feedback with a preview and optional technical diagnostics.
 
 ## 0.1.0 — Public source edition
 

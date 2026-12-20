@@ -32,6 +32,7 @@ import { mountCrewReport } from './ui/crew-report.js';
 import { mountAutopackDialog } from './ui/autopack-dialog.js';
 import { mountLabelDialog } from './ui/label-order.js';
 import { mountTerms } from './ui/terms.js';
+import { mountFeedback } from './ui/feedback.js';
 import { mountChangelog } from './ui/changelog.js';
 import { mountHistory } from './ui/history.js';
 import { mountWorkspaceRail } from './ui/workspace-rail.js';
@@ -99,6 +100,7 @@ async function boot() {
   mountWorkspaceRail(document.getElementById('wk-rail'), { doc: docCtl }); // activity rail + header ☰ File menu
   mountPlanBar(document.getElementById('plan-bar'), { doc: docCtl });
   mountTerms(document.getElementById('app-foot'), document.getElementById('terms-dialog'));
+  mountFeedback(document.getElementById('feedback-dialog'));
 
   const verEl = document.getElementById('app-ver');
   if (verEl) verEl.textContent = APP_VERSION;

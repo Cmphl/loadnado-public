@@ -9,6 +9,8 @@ desktop/www/
 
 .env
 .env.*
+.dev.vars
+.dev.vars.*
 *.pem
 *.key
 !assets/fonts/*.woff2

@@ -94,7 +94,7 @@ export function mountChooser(handlers) {
       ${body}
       <p class="ch-error" role="status"></p>
       <button type="button" class="foot-terms ch-changelog">Changelog</button>
-      <a class="foot-terms" href="https://github.com/Cmphl/loadnado-public/issues" target="_blank" rel="noopener noreferrer">Feedback</a>
+      <a class="foot-terms" data-feedback href="https://github.com/Cmphl/loadnado-public/issues" target="_blank" rel="noopener noreferrer">Feedback</a>
     </div>`;
   }
 

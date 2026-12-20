@@ -71,4 +71,4 @@ Run the core invariants with `node test/run-invariants.mjs`. See [test/](test/) 
 
 Loadnado is licensed under [AGPL-3.0-only](LICENSE). See the [license notice](TERMS.md) and [third-party notices](NOTICE) for attribution and trademark information.
 
-Report bugs or suggest improvements in [GitHub Issues](https://github.com/Cmphl/loadnado-public/issues). If you include a sample plan or screenshot, use synthetic cargo and shipment details.
+Use **Feedback** in the planner to preview a report for the public tracker, or report directly in [GitHub Issues](https://github.com/Cmphl/loadnado-public/issues). Feedback is public. If you include a sample plan or screenshot, use synthetic cargo and shipment details.

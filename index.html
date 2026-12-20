@@ -50,6 +50,34 @@
     </div>
   </dialog>
 
+  <dialog id="feedback-dialog" aria-labelledby="feedback-title">
+    <h2 id="feedback-title">Public feedback</h2>
+    <p><strong>Feedback will be public on GitHub.</strong> Do not include email addresses, customer or shipment details, passwords, API keys, or other sensitive information.</p>
+    <form>
+      <fieldset class="feedback-fields">
+        <label for="feedback-message">Feedback</label>
+        <textarea id="feedback-message" name="message" required maxlength="4000" rows="5" autofocus></textarea>
+        <label>Public name <span>(optional)</span><input name="name" maxlength="100"></label>
+        <label class="feedback-check"><input name="includeDiagnostics" type="checkbox"> Include technical diagnostics (no plan data)</label>
+      </fieldset>
+      <section class="feedback-review" aria-labelledby="feedback-review-title" hidden>
+        <h3 id="feedback-review-title" tabindex="-1">Review your public issue</h3>
+        <strong class="feedback-issue-title"></strong>
+        <pre class="feedback-issue-body"></pre>
+      </section>
+      <p class="feedback-status" role="status"></p>
+      <div class="tm-actions feedback-actions">
+        <button type="button" class="tm-full feedback-close">Close</button>
+        <button type="button" class="tm-full feedback-edit" hidden>Edit</button>
+        <button type="button" class="tm-full feedback-copy" hidden>Copy issue text</button>
+        <a class="tm-close feedback-github" target="_blank" rel="noopener noreferrer" hidden>Continue to GitHub</a>
+        <button type="button" class="tm-close feedback-post" hidden>Post public issue</button>
+        <button type="submit" class="tm-close feedback-review-button">Review public post</button>
+        <a class="foot-terms feedback-result" target="_blank" rel="noopener noreferrer" hidden>View your GitHub issue</a>
+      </div>
+    </form>
+  </dialog>
+
   <div id="edit-dialog"><!-- edit-cargo modal --></div>
   <div id="terms-dialog"><!-- terms & license modal --></div>
   <div id="report-dialog"><!-- printable loading report --></div>

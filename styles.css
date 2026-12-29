@@ -2059,45 +2059,134 @@ body:has(.hh-box:not([hidden])) .pm-panel { top: 210px; }
 .dt-tip.dt-warn { background: #fbf1dc; color: #6b4600; border: 1px solid #e7cf9a; }
 .dt-tip.dt-ok { background: #17222e; color: #fff; }
 
-/* Opt-in import profile builder. */
-.ip-dialog { width: min(1120px, 95vw); max-height: 91vh; padding: 0; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--panel); color: var(--ink); box-sizing: border-box; }
+
+/* Opt-in import profile builder. Keep controls local: the planner has its own dense toolbars. */
+.ip-dialog {
+  --ip-border: #c2cedc;
+  --ip-secondary: #455971;
+  --ip-blue: #205ba1;
+  width: min(1140px, 96vw);
+  max-width: none;
+  max-height: 95dvh;
+  padding: 0;
+  color: var(--ink);
+  background: #f1f5fa;
+  border: 0;
+  border-radius: 14px;
+  box-shadow: 0 24px 70px #0f172a55;
+  font-size: 14px;
+  line-height: 1.45;
+  color-scheme: light;
+}
 .ip-dialog[open] { display: flex; flex-direction: column; }
-.ip-dialog::backdrop { background: rgba(0, 0, 0, .6); }
-.ip-heading, .ip-dialog footer { display: flex; align-items: center; padding: 12px 18px; background: var(--panel); }
-.ip-heading { justify-content: space-between; border-bottom: 1px solid var(--line); }
-.ip-heading h2 { margin: 0; font-size: 18px; }
-.ip-dialog footer { justify-content: flex-end; border-top: 1px solid var(--line); flex-shrink: 0; margin: 0; }
-.ip-body { padding: 14px 18px; overflow: auto; min-height: 0; }
-.ip-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
-.ip-controls label, .ip-pattern label { display: inline-flex; gap: 5px; align-items: center; }
-.ip-dialog :is(button, select, input:not([type="checkbox"]), textarea) { color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 5px 8px; font: inherit; }
-.ip-dialog button, .imp-profiles { cursor: pointer; }
-.ip-dialog button:disabled { opacity: .55; cursor: default; }
-.ip-dialog button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
-.ip-dialog .ip-review { background: var(--accent); border-color: var(--accent); color: #fff; }
-.ip-dialog :is([hidden], .ip-controls [hidden]) { display: none; }
-.ip-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-bottom: 12px; }
-.ip-layout section, .ip-preview { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
-.ip-dialog h3 { margin: 0 0 7px; font-size: 14px; }
-.ip-dialog p { margin: 4px 0 8px; }
-.ip-dialog :is(.ip-hint, .ip-status, .ip-file-name) { color: var(--muted); }
-.ip-dialog .ip-message:empty { display: none; }
-.ip-dialog textarea { display: block; width: 100%; box-sizing: border-box; font-family: ui-monospace, Consolas, monospace; resize: vertical; }
-.ip-table-config { margin-top: 8px; }
-.ip-row, .ip-width { width: 65px; }
-.ip-tag-bar { display: flex; flex-wrap: wrap; gap: 4px; margin: 7px 0; }
-.ip-dialog .ip-tag { border-radius: 999px; cursor: grab; font-size: 11px; }
-.ip-column-list, .ip-pattern-list { max-height: 235px; overflow: auto; }
-.ip-column, .ip-pattern { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px; border-bottom: 1px solid var(--line); }
-.ip-column span { overflow-wrap: anywhere; }
-.ip-pattern label, .ip-pattern input { min-width: 0; flex: 1; }
-.ip-column-list + .ip-controls, .ip-pattern-list + .ip-controls { margin-top: 8px; }
-.ip-preview-scroll { overflow: auto; }
-.ip-preview table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.ip-preview :is(th, td) { text-align: left; vertical-align: top; padding: 5px 7px; border-bottom: 1px solid var(--line); }
-.ip-preview td { min-width: 58px; overflow-wrap: anywhere; }
-.ip-preview details { margin-top: 7px; }
+.ip-dialog::backdrop { background: #0e1c30a3; }
+.ip-dialog [hidden] { display: none !important; }
+.ip-heading, .ip-section-head, .ip-dialog footer, .ip-toolbar, .ip-controls, .ip-identity {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.ip-heading, .ip-section-head { justify-content: space-between; }
+.ip-heading, .ip-dialog footer { flex: none; padding: 12px 22px; }
+.ip-heading { background: #172b44; color: #fff; }
+.ip-heading h2 { font-size: 20px; margin: 0; font-weight: 600; }
+.ip-dialog h3 { font-size: 16px; font-weight: 600; margin: 0; color: #142c49; }
+.ip-body { padding: 0 22px 18px; overflow: auto; overscroll-behavior: contain; }
+.ip-dialog label { display: grid; gap: 5px; color: #344963; font-weight: 600; font-size: 13px; min-width: 0; }
+.ip-dialog :where(input:not([type="checkbox"]), select, textarea, button, summary), .imp-profiles {
+  border: 1px solid var(--ip-border, #c2cedc); background: white; color: #192e49;
+  font: 500 14px/1.4 'IBM Plex Sans', system-ui, sans-serif;
+  min-height: 35px; border-radius: 7px; padding: 6px 10px; min-width: 0; max-width: 100%;
+}
+.ip-dialog :is(button, summary), .imp-profiles { cursor: pointer; font-weight: 600; }
+.ip-dialog button:disabled { cursor: not-allowed; color: #607087; border-color: #d7e0eb; background: #edf1f6; }
+.ip-dialog :where(button:enabled, summary):hover, .imp-profiles:hover { color: #154d8e; border-color: #8daacc; background: #edf5ff; }
+.ip-dialog :focus-visible { outline: 3px solid #3988e5; outline-offset: 2px; }
+.ip-dialog .ip-close { border: none; font-size: 24px; line-height: 1; min-width: 35px; padding: 4px; color: white; background: #ffffff15; }
+.ip-toolbar { padding: 14px 0; border-bottom: 1px solid #d0dae7; }
+.ip-toolbar label { display: flex; align-items: center; gap: 10px; margin-right: auto; }
+.ip-library { width: min(265px, 29vw); }
+.ip-actions { position: relative; }
+.ip-actions summary { list-style: none; }
+.ip-actions summary::after { content: " ▾"; }
+.ip-actions > div {
+  position: absolute; right: 0; top: calc(100% + 5px); z-index: 2;
+  display: grid; width: 190px; padding: 5px; background: white; border: 1px solid var(--ip-border);
+  border-radius: 9px; box-shadow: 0 8px 22px #132b4526;
+}
+.ip-actions button { text-align: left; border: none; }
+.ip-actions .ip-delete:enabled { color: #ae253a; }
+.ip-identity { align-items: end; gap: 14px; margin: 14px 0 18px; }
+.ip-identity label:first-child { flex: 1.5 1 170px; }
+.ip-identity label:nth-child(2) { flex: 1 1 145px; }
+.ip-dialog :is(.ip-new, .ip-example, .ip-open, .ip-insert, .ip-rule-add, .ip-column-add) { color: var(--ip-blue); }
+.ip-dialog .ip-example { border-color: transparent; background: transparent; }
+.ip-layout { display: grid; grid-template-columns: minmax(0, 9fr) minmax(0, 11fr); gap: 16px; align-items: start; }
+.ip-dialog section { min-width: 0; border: 1px solid #d4dfe9; border-radius: 11px; padding: 16px; background: #fff; }
+.ip-section-head { min-height: 36px; margin-bottom: 12px; }
+.ip-dialog p { font-size: 13px; color: var(--ip-secondary); margin: 9px 0 0; line-height: 1.5; }
+.ip-dialog textarea, .ip-dialog .ip-pattern-input {
+  display: block; width: 100%; padding: 11px 12px; font: 500 13px/1.65 var(--mono);
+  background: #f8fafd; color: #152e4a; resize: vertical; white-space: pre-wrap;
+}
+.ip-dialog :is(input, textarea)::placeholder { color: #586e88; opacity: 1; }
+.ip-dialog .ip-format { background: #f5f9ff; color: #164576; }
+.ip-file-name:not(:empty) { display: block; overflow-wrap: anywhere; margin-bottom: 8px; }
+.ip-table-config, .ip-defaults { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 10px; margin-top: 14px; }
+.ip-defaults { border-top: 1px solid #dce4ee; padding-top: 14px; grid-template-columns: 1fr .85fr 1.65fr; }
+.ip-defaults h3, .ip-checkbox { grid-column: 1 / -1; }
+.ip-dialog .ip-checkbox { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.ip-qty { margin: 0; width: 16px; height: 16px; accent-color: var(--ip-blue); }
+.ip-switch { display: flex; background: #e9eff6; border-radius: 8px; padding: 3px; }
+.ip-switch button { border: none; padding: 4px 18px; min-height: 30px; color: var(--ip-secondary); background: transparent; }
+.ip-dialog .ip-switch button[aria-pressed="true"], .ip-dialog .ip-review:enabled { color: white; background: var(--ip-blue); border-color: var(--ip-blue); }
+.ip-dialog .ip-review:enabled:hover { background: #15487c; }
+.ip-controls { align-items: end; margin-top: 10px; gap: 8px; }
+.ip-controls label { flex: 1 1 110px; }
+.ip-tag-bar { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 12px; }
+.ip-tag-bar .ip-tag { cursor: grab; font-size: 12px; padding: 4px 9px; min-height: 28px; border-radius: 6px; color: #194f88; background: #ebf4ff; border-color: #bfd7f2; }
+.ip-tag-bar :is([data-field="group"], [data-field="subgroup"], [data-field="description"], [data-field="kind"]) { color: #126157; background: #e3f6f1; border-color: #aeddd1; }
+.ip-tag-bar :is([data-field="count"], [data-field="pallets"], [data-field="recordWeight"], [data-field="skip"], [data-field="items"]) { color: #563a87; background: #f3efff; border-color: #d8caef; }
+.ip-tag-bar .ip-tag[aria-pressed="true"] { outline: 2px solid currentColor; }
+.ip-column-list, .ip-pattern-list { display: grid; gap: 9px; }
+.ip-column-list { max-height: 268px; overflow: auto; }
+.ip-dialog .ip-column { display: grid; grid-template-columns: 1fr 1fr; align-items: center; overflow-wrap: anywhere; }
+.ip-pattern { display: flex; align-items: end; gap: 6px; }
+.ip-pattern label { flex: 1; }
+.ip-dialog .ip-pattern-input { padding: 6px 9px; resize: none; overflow-y: auto; max-height: 140px; }
+.ip-pattern button { font-size: 19px; padding: 0 10px; border-color: transparent; color: var(--ip-secondary); }
+.ip-preview { margin-top: 16px; }
+.ip-preview h3, .ip-preview .ip-status { display: inline; }
+.ip-preview h3 { margin-right: 12px; }
+.ip-preview .ip-problem { color: #9a400d; }
+.ip-preview-scroll { overflow: auto; margin-top: 10px; }
+.ip-preview table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ip-preview :is(th, td) { padding: 8px 10px; text-align: left; border-bottom: 1px solid #dde5ee; }
+.ip-preview th { background: #edf3fa; color: #354f6d; white-space: nowrap; }
+.ip-preview td { min-width: 72px; overflow-wrap: anywhere; }
+.ip-preview details { margin-top: 9px; }
 .ip-preview ul { max-height: 180px; overflow: auto; }
-.ip-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+.ip-dialog footer { background: #fff; border-top: 1px solid #cedae7; justify-content: end; }
+.ip-dialog .ip-jump { background: transparent; border: 0; padding-inline: 0; color: var(--ip-blue); }
+.ip-preview { scroll-margin-top: 10px; }
+.ip-message { flex: 1; margin-right: auto; color: #344963; overflow-wrap: anywhere; max-height: 60px; overflow: auto; }
+.ip-dialog footer button { min-height: 38px; padding: 8px 18px; }
 .ip-skip-row { white-space: nowrap; }
-@media (max-width: 760px) { .ip-layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 960px) {
+  .ip-defaults { grid-template-columns: 1fr 1fr; }
+  .ip-basis-label { grid-column: 1 / -1; }
+  .ip-body { padding-inline: 14px; }
+  .ip-dialog section { padding: 12px; }
+}
+@media (max-width: 780px) {
+  .ip-layout { grid-template-columns: minmax(0, 1fr); }
+  .ip-toolbar label { width: 100%; }
+  .ip-library { flex: 1; width: 0; }
+  .ip-dialog footer, .ip-heading { padding: 10px 14px; }
+  .ip-toolbar { gap: 6px; }
+  .ip-actions > div { right: 0; }
+}
+@media (max-width: 480px) {
+  .ip-actions { margin-left: auto; }
+  .ip-dialog footer { gap: 6px; }
+  .ip-dialog footer button { padding-inline: 7px; font-size: 13px; }
+  .ip-message:not(:empty) { flex-basis: 100%; order: -1; }
+}

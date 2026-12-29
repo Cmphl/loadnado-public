@@ -20,40 +20,84 @@ const option = (value, label) => '<option value="' + esc(value) + '">' + esc(lab
 const fieldMenu = (rule = 'table') => fieldOptions(rule).filter((field) => field !== 'skip' || rule !== 'table')
   .map((field) => option(field, FIELDS[field])).join('');
 
-const DIALOG = [
-  '<header class="ip-heading"><h2>Import profiles</h2><button type="button" class="ip-close">Close</button></header>',
-  '<div class="ip-body">',
-  '<div class="ip-controls"><label>Saved profile <select class="ip-library"></select></label>',
-  btn('ip-new', 'New profile'), btn('ip-import', 'Import profile file'),
-  '<input class="ip-json" type="file" accept=".json,application/json" hidden>',
-  btn('ip-export', 'Export profile'), btn('ip-duplicate', 'Duplicate'), btn('ip-delete', 'Delete saved profile'), '</div>',
-  '<div class="ip-controls"><label>Profile name <input class="ip-name" maxlength="80"></label>',
-  '<label>Format type <select class="ip-type"><option value="table">Table</option><option value="manifest">Text manifest</option></select></label>',
-  btn('ip-example', 'Try an example'), '</div>',
-  '<div class="ip-layout"><section><h3>Source sample</h3>',
-  '<p>Paste a sample or open a file. The file stays in this browser.</p>',
-  '<div class="ip-controls">', btn('ip-open', 'Open sample file'), '<input class="ip-file" type="file" accept=".csv,.tsv,.txt,.xlsx" hidden>',
-  '<span class="ip-file-name"></span></div>',
-  '<label><span class="ip-visually-hidden">Source sample</span><textarea class="ip-sample" rows="9" spellcheck="false"></textarea></label>',
-  '<div class="ip-controls ip-table-config">',
-  '<label>Match columns <select class="ip-by"><option value="header">By header</option><option value="position">By position</option></select></label>',
-  '<label class="ip-row-label"><span>Header row</span> <input class="ip-row" type="number" min="1" max="1000"></label>',
-  '<label class="ip-width-label">Expected columns <input class="ip-width" type="number" min="1" max="200"></label>',
-  '<label>Delimiter <select class="ip-delimiter"><option value="auto">Auto</option><option value=",">Comma</option><option value="tab">Tab</option><option value=";">Semicolon</option></select></label>',
-  '</div></section><section><h3>Format</h3>',
-  '<div class="ip-controls"><button type="button" class="ip-tags" aria-pressed="true">Tags</button><button type="button" class="ip-text" aria-pressed="false">Text</button>',
-  '<label>Insert field <select class="ip-insert-menu"></select></label>', btn('ip-insert', 'Insert'), '</div>',
-  '<div class="ip-builder"></div>',
-  '<label class="ip-format-label" hidden><span class="ip-visually-hidden">Format definition</span><textarea class="ip-format" rows="10" spellcheck="false"></textarea></label>',
-  '<p class="ip-hint"></p></section></div>',
-  '<div class="ip-controls"><label>Dimension unit <select class="ip-dim"><option>cm</option><option>in</option><option>mm</option><option>m</option></select></label>',
-  '<label>Weight unit <select class="ip-weight"><option>kg</option><option>lb</option></select></label>',
-  '<label>Source weight <select class="ip-basis"><option value="perPiece">Per piece</option><option value="total">Total per cargo line</option></select></label>',
-  '<label><input type="checkbox" class="ip-qty"> Default to 1 when quantity is unmapped</label></div>',
-  '<section class="ip-preview"><h3>Preview</h3><p class="ip-status" role="status"></p><div class="ip-results"></div></section>',
-  '<p class="ip-message" role="status"></p></div>',
-  '<footer class="ip-controls">', btn('ip-save', 'Save profile'), btn('ip-review', 'Review cargo'), '</footer>',
-].join('');
+const DIALOG = `
+  <div class="ip-heading">
+    <h2>Import profiles</h2>
+    <button type="button" class="ip-close" aria-label="Close" title="Close">×</button>
+  </div>
+  <div class="ip-body">
+    <div class="ip-toolbar">
+      <label>Saved profile<select class="ip-library"></select></label>
+      <button type="button" class="ip-new">+ New profile</button>
+      <button type="button" class="ip-import">Import profile file</button>
+      <input class="ip-json" type="file" accept=".json,application/json" hidden>
+      <details class="ip-actions">
+        <summary>Manage</summary>
+        <div>
+          <button type="button" class="ip-export">Export profile</button>
+          <button type="button" class="ip-duplicate">Duplicate</button>
+          <button type="button" class="ip-delete">Delete saved profile</button>
+        </div>
+      </details>
+    </div>
+    <div class="ip-identity">
+      <label>Profile name<input class="ip-name" maxlength="80" placeholder="e.g. Weekly packing list"></label>
+      <label>Format type<select class="ip-type"><option value="table">Table</option><option value="manifest">Text manifest</option></select></label>
+      <button type="button" class="ip-example">Try an example</button>
+    </div>
+    <div class="ip-layout">
+      <section class="ip-source">
+        <div class="ip-section-head">
+          <h3>Source sample</h3>
+          <button type="button" class="ip-open">Open sample file</button>
+          <input class="ip-file" type="file" accept=".csv,.tsv,.txt,.xlsx" hidden>
+        </div>
+        <span class="ip-file-name"></span>
+        <textarea aria-label="Source sample" class="ip-sample" rows="7" spellcheck="false"></textarea>
+        <p>Samples stay in this browser and aren’t saved in the profile.</p>
+        <div class="ip-table-config">
+          <label>Match columns<select class="ip-by"><option value="header">By header</option><option value="position">By position</option></select></label>
+          <label class="ip-row-label"><span>Header row</span><input class="ip-row" type="number" min="1" max="1000"></label>
+          <label class="ip-width-label">Expected columns<input class="ip-width" type="number" min="1" max="200"></label>
+          <label>Delimiter<select class="ip-delimiter"><option value="auto">Auto</option><option value=",">Comma</option><option value="tab">Tab</option><option value=";">Semicolon</option></select></label>
+        </div>
+        <div class="ip-defaults">
+          <h3>Import defaults</h3>
+          <label>Dimensions<select class="ip-dim"><option>cm</option><option>in</option><option>mm</option><option>m</option></select></label>
+          <label>Weight<select class="ip-weight"><option>kg</option><option>lb</option></select></label>
+          <label class="ip-basis-label">Source weight<select class="ip-basis"><option value="perPiece">Per piece</option><option value="total">Total per cargo line</option></select></label>
+          <label class="ip-checkbox"><input type="checkbox" class="ip-qty">Use 1 when quantity is unmapped</label>
+        </div>
+      </section>
+      <section>
+        <div class="ip-section-head">
+          <h3>Format rules</h3>
+          <div class="ip-switch" role="group" aria-label="Format editor">
+            <button type="button" class="ip-tags" aria-pressed="true">Tags</button>
+            <button type="button" class="ip-text" aria-pressed="false">Text</button>
+          </div>
+        </div>
+        <div class="ip-builder"></div>
+        <div class="ip-format-label" hidden>
+          <textarea aria-label="Format definition" class="ip-format" rows="9" spellcheck="false"></textarea>
+          <div class="ip-controls">
+            <label>Insert field<select class="ip-insert-menu"></select></label>
+            <button type="button" class="ip-insert">Insert</button>
+          </div>
+        </div>
+        <p class="ip-hint"></p>
+      </section>
+    </div>
+    <section class="ip-preview" tabindex="-1">
+      <h3>Preview</h3><p class="ip-status" role="status"></p><div class="ip-results"></div>
+    </section>
+  </div>
+  <footer>
+    <button type="button" class="ip-jump">Preview ↓</button>
+    <span class="ip-message" role="status"></span>
+    <button type="button" class="ip-save">Save profile</button>
+    <button type="button" class="ip-review">Review cargo →</button>
+  </footer>`;
 
 function loadProfiles() {
   try {
@@ -137,6 +181,8 @@ export function mountIntakeProfiles(button, { pastedText, openReview, closeRevie
     q('.ip-row-label span').textContent = by === 'position' ? 'First data row' : 'Header row';
     q('.ip-format-label').hidden = showTags;
     builder.hidden = !showTags;
+    sampleText.placeholder = isTable ? 'Paste table headings or spreadsheet rows here…' : 'Paste a text manifest here…';
+    formatText.placeholder = isTable ? (by === 'header' ? '"Units" = {qty}' : 'A = {qty}') : 'record "Shipment: {group}"';
     q('.ip-tags').setAttribute('aria-pressed', showTags);
     q('.ip-text').setAttribute('aria-pressed', !showTags);
     q('.ip-insert-menu').innerHTML = isTable ? fieldMenu() : Object.keys(FIELDS).map((field) => option(field, FIELDS[field])).join('');
@@ -147,7 +193,7 @@ export function mountIntakeProfiles(button, { pastedText, openReview, closeRevie
         : 'Rules: record, field, item, ignore, inline, split, anchor. Put the literal pattern in double quotes, e.g. record "Shipment: {group}".';
     if (!showTags) return;
     if (isTable) renderTableBuilder();
-    else renderManifestBuilder();
+    else { renderManifestBuilder(); fitPatterns(); }
   }
 
   function tagBar(fields) {
@@ -166,12 +212,12 @@ export function mountIntakeProfiles(button, { pastedText, openReview, closeRevie
     const headings = [...new Set([...columns.map((col) => String(col ?? '').trim()).filter(Boolean), ...entries.map((entry) => entry.source)])];
     builder.innerHTML = tagBar(fieldOptions('table').filter((field) => field !== 'skip')) +
       '<div class="ip-column-list">' + headings.slice(0, 200).map((name) => {
-        const entry = entries.find((candidate) => normalizeHeading(candidate.source) === normalizeHeading(name));
         return '<label class="ip-column" data-source="' + esc(name) + '"><span>' + esc(name) + '</span><select aria-label="' +
           esc(name) + ' mapping">' + option('', 'Unmapped') + fieldMenu() + '</select></label>';
       }).join('') + '</div>' +
       '<div class="ip-controls"><label>' + (by === 'position' ? 'Column letter' : 'Column heading') +
-      ' <input class="ip-column-name" maxlength="200"></label>' + btn('ip-column-add', 'Add mapping') + '</div>';
+      ' <input class="ip-column-name" maxlength="200"></label><label>Field<select class="ip-column-field">' +
+      fieldMenu() + '</select></label>' + btn('ip-column-add', 'Add mapping') + '</div>';
     for (const column of builder.querySelectorAll('.ip-column')) {
       const key = normalizeHeading(column.dataset.source);
       column.querySelector('select').value = entries.find((entry) => normalizeHeading(entry.source) === key)?.field ?? '';
@@ -181,13 +227,20 @@ export function mountIntakeProfiles(button, { pastedText, openReview, closeRevie
   function renderManifestBuilder() {
     builder.innerHTML = tagBar(Object.keys(FIELDS)) + '<div class="ip-pattern-list">' +
       entries.map((entry, index) => '<div class="ip-pattern"><label>' + esc(MANIFEST_RULES[entry.rule]) +
-        ' <input class="ip-pattern-input" data-index="' + index + '" maxlength="600" value="' + esc(entry.value) +
-        '" autocomplete="off" spellcheck="false"></label><button type="button" data-remove="' + index + '" aria-label="Remove rule">×</button></div>').join('') +
+        ' <textarea class="ip-pattern-input" rows="1" data-index="' + index + '" maxlength="600" spellcheck="false">' +
+        esc(entry.value) + '</textarea></label><button type="button" data-remove="' + index + '" aria-label="Remove rule">×</button></div>').join('') +
       '</div><div class="ip-controls"><label>Rule <select class="ip-rule">' +
       Object.entries(MANIFEST_RULES).map(([rule, label]) => option(rule, label)).join('') +
       '</select></label>' + btn('ip-rule-add', 'Add rule') + '</div>';
   }
 
+  function fitPatterns() {
+    for (const input of builder.querySelectorAll('.ip-pattern-input')) {
+      input.style.height = 'auto';
+      input.style.height = (input.scrollHeight + 2) + 'px';
+    }
+  }
+  new ResizeObserver(fitPatterns).observe(q('.ip-layout'));
   function assign(source, field) {
     if (!source || by === 'position' && !/^[A-Z]{1,2}$/.test(source)) {
       message('Enter a column ' + (by === 'position' ? 'letter.' : 'heading.'));
@@ -221,10 +274,15 @@ export function mountIntakeProfiles(button, { pastedText, openReview, closeRevie
   function refreshPreview() {
     clearTimeout(timer);
     const status = q('.ip-status'), results = q('.ip-results'), review = q('.ip-review');
+    status.classList.remove('ip-problem');
     results.replaceChildren();
     review.disabled = true;
     try {
       const profile = draft();
+      if (!profile.format.trim()) {
+        status.textContent = 'Add format rules and a sample to preview cargo.';
+        return;
+      }
       validateProfile(profile, { named: false });
       if (!hasSample()) {
         status.textContent = 'Format ready. Add a sample to see how cargo will be read.';
@@ -255,6 +313,7 @@ export function mountIntakeProfiles(button, { pastedText, openReview, closeRevie
       if (rows.length > 8) status.textContent += ' · showing first 8 lines';
       review.disabled = !included.length;
     } catch (error) {
+      status.classList.add('ip-problem');
       status.textContent = error.message;
     }
   }
@@ -287,6 +346,13 @@ export function mountIntakeProfiles(button, { pastedText, openReview, closeRevie
     } catch (error) { message(error.message); }
   }
 
+  const actions = q('.ip-actions');
+  dialog.addEventListener('click', (event) => {
+    if (!event.target.closest('.ip-actions summary')) actions.open = false;
+  });
+  dialog.addEventListener('cancel', (event) => {
+    if (actions.open) { event.preventDefault(); actions.open = false; }
+  });
   click('.ip-save', () => save());
   click('.ip-duplicate', () => {
     selected = -1;
@@ -389,6 +455,11 @@ export function mountIntakeProfiles(button, { pastedText, openReview, closeRevie
   click('.ip-text', () => switchEditor('text'));
   click('.ip-insert', () => insert(value('.ip-insert-menu')));
   click('.ip-close', () => dialog.close());
+  click('.ip-jump', () => {
+    const preview = q('.ip-preview');
+    preview.focus({ preventScroll: true });
+    preview.scrollIntoView({ block: 'start' });
+  });
   click('.ip-new', () => {
     selected = -1; setProfile(blankProfile(type)); message('');
   });
@@ -435,6 +506,7 @@ export function mountIntakeProfiles(button, { pastedText, openReview, closeRevie
   builder.addEventListener('input', (event) => {
     if (!event.target.matches('.ip-pattern-input')) return;
     entries[Number(event.target.dataset.index)].value = event.target.value;
+    fitPatterns();
     schedulePreview();
   });
   builder.addEventListener('change', (event) => {
@@ -449,10 +521,10 @@ export function mountIntakeProfiles(button, { pastedText, openReview, closeRevie
       if (type === 'manifest' || target?.isConnected) insert(tag);
       return;
     }
-    if (event.target.matches('.ip-column-add')) assign(value('.ip-column-name').trim(), value('.ip-insert-menu'));
+    if (event.target.matches('.ip-column-add')) assign(value('.ip-column-name').trim(), value('.ip-column-field'));
     if (event.target.matches('.ip-rule-add')) {
       entries.push({ rule: value('.ip-rule'), value: '' }); renderEditor();
-      builder.querySelector('.ip-pattern:last-child input')?.focus();
+      builder.querySelector('.ip-pattern:last-child textarea')?.focus();
       refreshPreview();
     }
     if (event.target.matches('[data-remove]')) {

@@ -38,6 +38,8 @@ import { mountHistory } from './ui/history.js';
 import { mountWorkspaceRail } from './ui/workspace-rail.js';
 import { mountHotkeyButton } from './ui/hotkeys.js';
 import { mountPlaceMode } from './ui/place-mode.js';
+import { mountPlanTabs } from './ui/plan-tabs.js';
+import { hasPlanTabs } from './core/plan-tabs.js';
 import { initHistory, undo, redo, jumpTo, historyList, canUndo, canRedo } from './core/history.js';
 import { APP_VERSION } from './version.js';
 import { installCrashHandler } from './ui/crash.js';
@@ -54,7 +56,7 @@ async function boot() {
   progress.step('Restoring saved plan…', 0.15);
   await tick();
   const hadLocal = restoreLocal(); // localStorage crash-safety copy (internally try/catches a corrupt plan)
-  if (state.trucks.size === 0) { // seed one trailer on a fresh/empty plan
+  if (state.trucks.size === 0 && !hasPlanTabs()) { // seed one trailer on a fresh/empty plan
     const t = truckFromEquipment('dv53');
     t.label = nextNumberedLabel(t.label); // "53' dry van 1"
     addTruck(t); setActiveTruck(t.id);
@@ -68,7 +70,8 @@ async function boot() {
   mountCrewReport(document.getElementById('crew-report-dialog'));
   mountAutopackDialog(document.getElementById('autopack-dialog'));
   mountLabelDialog(document.getElementById('label-dialog'));
-  mountManifestTable(document.getElementById('manifest-table'), { onEdit: editDialog.open });
+  const tabs = mountPlanTabs(document.getElementById('plan-tabs'));
+  mountManifestTable(document.getElementById('manifest-table'), { onEdit: editDialog.open, tabs });
   mountHotkeyButton(document.getElementById('wk-hotkeys'));
   mountLifecyclePanel(document.getElementById('standby'));
   mountEntryForm(document.getElementById('entry'));

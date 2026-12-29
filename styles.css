@@ -2190,3 +2190,17 @@ body:has(.hh-box:not([hidden])) .pm-panel { top: 210px; }
   .ip-dialog footer button { padding-inline: 7px; font-size: 13px; }
   .ip-message:not(:empty) { flex-basis: 100%; order: -1; }
 }
+
+/* Group planning tabs sit above both the Groups dock and the trailer workspace. */
+.plan-tabs { position: sticky; top: 0; z-index: 56; display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 60px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.plan-tabs[hidden], .imp-paste-profile[hidden] { display: none; }
+.plan-tab-list, .plan-tab-actions { display: flex; gap: 4px; align-items: center; }
+.plan-tab-list { min-width: 0; overflow-x: auto; }
+.plan-tab-list button { flex: 0 0 auto; white-space: nowrap; }
+.plan-tab-list [aria-selected="true"], .plan-tab-list .tab-drop-target { border-color: var(--accent); box-shadow: inset 0 -2px var(--accent); }
+.plan-tab-status { font-size: 12px; }
+.plan-tab-status:empty { display: none; }
+.plan-tab-drag { flex: 0 0 auto; cursor: grab; padding: 0 4px; user-select: none; }
+.plan-tab-dialog h3 { margin: 0 0 12px; }
+.plan-tab-dialog form > div { display: flex; justify-content: flex-end; gap: 8px; }
+.plan-tab-dialog p:empty { display: none; }

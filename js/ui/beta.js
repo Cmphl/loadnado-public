@@ -20,8 +20,10 @@ import { makeFlagStore } from './flags.js';
 /** The flags themselves. `id` is the stable key written to localStorage — renaming one silently
  *  resets it for every existing user, so don't. */
 export const INTAKE_PROFILES_BETA = 'custom-intake-profiles';
+export const PLAN_TABS_BETA = 'plan-tabs';
 
 export const BETA_FEATURES = [
+  { id: PLAN_TABS_BETA, label: 'Group tabs', note: 'Keep separate groups, staging and loads in one file. Tabbed files need a version of Loadnado that supports tabs.' },
   {
     id: INTAKE_PROFILES_BETA,
     label: 'Custom intake profiles',

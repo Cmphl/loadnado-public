@@ -7,7 +7,8 @@ import { buildXlsx } from '../core/xlsx.js';
 import { toCanonLength, toCanonWeight } from '../core/units.js';
 import { commitIntakeBatch, resolveGroup, commitPieces } from './commit.js';
 import { setActiveGroup } from './session.js';
-import { state, moveToStandby, withAction } from '../core/state.js';
+import { state, moveToStandby, subscribe, withAction } from '../core/state.js';
+import { activePlanTab, planViewRevision } from '../core/plan-tabs.js';
 import { confirmDialog } from './confirm.js';
 import { getKey, getModel, onKeyChange, parseWithAI, mapTableWithAI, editRowsWithAI, itemsToReviewRows } from './ai.js';
 import { readXlsx, rowsToTsv, isXlsxFile } from '../core/xlsx-read.js';
@@ -21,6 +22,7 @@ const TEMPLATE = `
     <label>Dims <select class="imp-dim"><option value="cm">cm</option><option value="in">in</option><option value="mm">mm</option><option value="m">m</option></select></label>
     <label>Weight <select class="imp-wt"><option value="kg">kg</option><option value="lb">lb</option></select></label>
     <label>Weight is <select class="imp-basis"><option value="total">total / row</option><option value="perPiece">per piece</option><option value="perPallet">per pallet</option></select></label>
+    <label class="imp-paste-profile" hidden>Paste profile <select class="imp-paste-profile-select"></select></label>
     <button type="button" class="imp-parse">Parse paste</button>
     <button type="button" class="imp-profiles" hidden>Import profiles</button>
     <label class="imp-file">Upload Excel/CSV…<input type="file" accept=".xlsx,.csv,.tsv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
@@ -68,7 +70,8 @@ export function mountImportPanel(root) {
   const aiOpts = () => ({ key: getKey(), model: getModel(), hint: hintText.value.trim() });
   const review = q('.imp-review');
   let lastCsvText = ''; // raw text of the most recent CSV upload, so "Parse with AI" can use it too
-  mountIntakeProfiles(q('.imp-profiles'), {
+  const parseProfilePaste = mountIntakeProfiles(q('.imp-profiles'), {
+    pasteProfile: q('.imp-paste-profile-select'),
     pastedText: () => q('.imp-text').value,
     openReview: ({ rows, issues }, profile) => {
       lastCsvText = '';
@@ -83,6 +86,28 @@ export function mountImportPanel(root) {
         delete review.dataset.custom;
       }
     },
+  });
+  const drafts = new Map();
+  let draftTab = activePlanTab();
+  subscribe((event) => {
+    if (event.type !== 'state:load') return;
+    const nextTab = activePlanTab();
+    const tabAction = event.tabSwitch || event.tabEdit;
+    if (tabAction && nextTab === draftTab) return;
+    if (tabAction) {
+      drafts.set(draftTab, { text: q('.imp-text').value, csv: lastCsvText, custom: review.dataset.custom,
+        children: [...review.childNodes].filter((node) => !node.classList?.contains('imp-ai-working')) });
+    } else {
+      drafts.clear();
+      if (!event.tabbed) return;
+    }
+    draftTab = nextTab;
+    const draft = drafts.get(nextTab);
+    q('.imp-text').value = draft?.text || '';
+    lastCsvText = draft?.csv || '';
+    review.replaceChildren(...(draft?.children || []));
+    if (draft?.custom) review.dataset.custom = draft.custom;
+    else delete review.dataset.custom;
   });
   // The review table is far wider than the panel, so a note spanning the table would run off-screen.
   // Publish the VISIBLE width for the exclusion note to pin itself to — kept live, because the
@@ -119,6 +144,12 @@ export function mountImportPanel(root) {
   // A pasted table takes the same mapping and review path as an uploaded spreadsheet.
   q('.imp-parse').addEventListener('click', () => {
     const tableText = extractFencedBlock(q('.imp-text').value);
+    try { if (parseProfilePaste(tableText)) return; }
+    catch (error) {
+      delete review.dataset.custom;
+      review.innerHTML = '<p class="imp-msg err">' + esc(error.message) + '</p>';
+      return;
+    }
     const shape = tableShape(tableText);
     if (shape) {
       const map = detectMapping(shape.header);
@@ -134,12 +165,14 @@ export function mountImportPanel(root) {
   // Excel (.xlsx) / CSV / TSV upload → rows[][] → auto-map columns → same review-before-commit table.
   q('.imp-file input').addEventListener('change', async (e) => {
     const file = e.target.files[0]; if (!file) return;
+    const revision = planViewRevision();
     let rows = [], text = '';
     try {
       if (isXlsxFile(file)) { rows = await readXlsx(await file.arrayBuffer()); text = rowsToTsv(rows); }
       else { text = await file.text(); rows = parseDelimited(text); }
-    } catch (err) { review.innerHTML = `<p class="imp-msg err">Read error: ${esc(err.message)}</p>`; return; }
+    } catch (err) { if (revision !== planViewRevision()) return; review.innerHTML = `<p class="imp-msg err">Read error: ${esc(err.message)}</p>`; return; }
     e.target.value = '';
+    if (revision !== planViewRevision()) return;
     lastCsvText = text; // remember it (TSV for xlsx) so "Parse with AI" can send this same sheet
     if (rows.length < 2) { review.innerHTML = '<p class="imp-msg">Need a header row plus at least one data row.</p>'; return; }
     const header = rows[0], map = detectMapping(header);
@@ -181,6 +214,7 @@ export function mountImportPanel(root) {
   // freeform text, AND as an explicit opt-in escalation the user can request on a table when the
   // structure mapping (Tier 2) isn't enough (e.g. one row secretly lists several distinct sizes).
   async function runFullExtraction(text, sourceLabel) {
+    const revision = planViewRevision();
     if (!getKey()) { review.innerHTML = '<p class="imp-msg err">Add your OpenAI API key in ⚙ Settings first.</p>'; return; }
     const btn = q('.imp-ai');
     review.innerHTML = `<div class="imp-ai-working"><span class="imp-ai-spin"></span><span class="imp-ai-step"></span></div>`;
@@ -192,12 +226,15 @@ export function mountImportPanel(root) {
       items = await parseWithAI(text, aiOpts());
     } catch (e) {
       stop();
+      btn.disabled = false;
+      if (revision !== planViewRevision()) return;
       review.innerHTML = `<p class="imp-msg err">${esc(e.message)}</p>`;
       btn.disabled = false;
       return;
     }
     stop();
     btn.disabled = false;
+    if (revision !== planViewRevision()) return;
     const rows = itemsToReviewRows(items);
     // The AI reduced row-totals to per-piece already; per-row unit dropdowns carry each row's own
     // source units (e.g. kg / cm), and the commit step converts to canonical inch/lb.
@@ -219,6 +256,7 @@ export function mountImportPanel(root) {
   //   3. Genuinely freeform text (no table shape), or an explicit fullRead request → full row
   //      extraction by the model (runFullExtraction).
   async function runAI(text, sourceLabel, { forceAI = false, fullRead = false } = {}) {
+    const revision = planViewRevision();
     if (!text || !text.trim()) { review.innerHTML = '<p class="imp-msg">Nothing to send — paste text or pick a CSV first.</p>'; return; }
     if (fullRead) return runFullExtraction(text, sourceLabel);
     const btn = q('.imp-ai');
@@ -242,6 +280,7 @@ export function mountImportPanel(root) {
         try {
           const { map, weightBasis } = await mapTableWithAI(shape.header, shape.dataRows, aiOpts());
           stop(); btn.disabled = false;
+          if (revision !== planViewRevision()) return;
           renderCsvReview(shape.header, shape.dataRows, map, basisProfile(weightBasis));
           // Exact — the parser counts, not the model. Cargo rows only: a total row is now kept on screen
           // (excluded, with its arithmetic) and must not inflate this number.
@@ -255,6 +294,7 @@ export function mountImportPanel(root) {
           banner.append(' ', fullBtn);
         } catch (e) {
           stop(); btn.disabled = false;
+          if (revision !== planViewRevision()) return;
           renderCsvReview(shape.header, shape.dataRows, detMap, basisProfile()); // partial map to finish by hand
           impBanner(`Couldn't auto-map the columns (${esc(e.message)}). Map them by hand below.`, 'err');
         }
@@ -286,10 +326,12 @@ export function mountImportPanel(root) {
   // "Read every row with AI" can always re-send this same upload later without re-picking the file.
   q('.imp-file-ai input').addEventListener('change', async (e) => {
     const file = e.target.files[0]; if (!file) return;
+    const revision = planViewRevision();
     let text = '';
     try { text = isXlsxFile(file) ? rowsToTsv(await readXlsx(await file.arrayBuffer())) : await file.text(); }
-    catch (err) { review.innerHTML = `<p class="imp-msg err">Read error: ${esc(err.message)}</p>`; return; }
+    catch (err) { if (revision !== planViewRevision()) return; review.innerHTML = `<p class="imp-msg err">Read error: ${esc(err.message)}</p>`; return; }
     e.target.value = '';
+    if (revision !== planViewRevision()) return;
     lastCsvText = text; // remember it too, so a later "Parse with AI" click re-sends the same sheet
     runAI(text, `“${file.name}”`, { forceAI: true });
   });
@@ -676,6 +718,7 @@ export function mountImportPanel(root) {
   }
 
   async function applyNlEdit(instruction, msgEl, btn) {
+    const revision = planViewRevision();
     if (!instruction || !instruction.trim()) { msgEl.textContent = 'Type an instruction first.'; return; }
     if (!getKey()) { msgEl.textContent = 'Add your OpenAI API key in ⚙ Settings first.'; return; }
     const rows = currentReviewRows();
@@ -686,6 +729,8 @@ export function mountImportPanel(root) {
     try { items = await editRowsWithAI(rows, instruction, aiOpts()); }
     catch (e) { stop(); msgEl.textContent = e.message; btn.disabled = false; return; }
     stop();
+    btn.disabled = false;
+    if (revision !== planViewRevision()) return;
     const newRows = itemsToReviewRows(items);
     const profile = { dimUnit: q('.imp-dim').value, weightUnit: q('.imp-wt').value, weightBasis: 'perPiece' };
     renderReview(newRows, profile, `Applied edit: “${instruction.trim()}” — ${newRows.length} row(s). Review before committing.`);

@@ -11,8 +11,9 @@
 // fails, raise a persistent "not written" flag AND treat the doc as dirty, and (c) guard on
 // exit/switch so a dirty-not-written doc can never be lost by switching away.
 
-import { state, subscribe, resetState } from '../core/state.js';
-import { serializePlan, validatePlan, buildHeader, planVersionOf, isOlderPlan, detectPalletCorruption, PLAN_VERSION } from '../core/persist.js';
+import { state, subscribe } from '../core/state.js';
+import { buildHeader, planVersionOf, isOlderPlan, detectPalletCorruption, PLAN_VERSION } from '../core/persist.js';
+import { captureDocumentPlan, hasPlanTabs, loadDocumentPlan, validateDocumentPlan } from '../core/plan-tabs.js';
 import { exportHistory, restoreHistory } from '../core/history.js';
 import { manifestForTruck } from '../core/state.js';
 import { utilization } from '../core/weights.js';
@@ -83,7 +84,7 @@ export function getDoc() { return view(); }
 function view() { return { ...doc, status: status(), hasContent: hasContent() }; }
 
 // --- helpers ---
-const hasContent = () => state.items.size > 0 || state.groups.size > 0;
+const hasContent = () => hasPlanTabs() || state.items.size > 0 || state.groups.size > 0;
 const hasWorkingCopy = () => hasContent() || doc.name !== 'Untitled';
 
 // --- single-writer latch (Web Locks) ---------------------------------------------------------
@@ -148,11 +149,18 @@ function needsGuard() {
 
 // --- serialization ---
 function snapshot() {
-  const body = serializePlan(state, prefs());
+  const body = captureDocumentPlan(prefs());
   body.savedAt = new Date().toISOString();
   body.history = exportHistory(); // undo/redo travels with the file (capped, alongside — never nested)
   // Header FIRST in the file (chooser reads it; additive — old builds ignore it, old files still load).
-  return { header: buildHeader(state, { name: doc.name, cubePct: planCubePct(), lastEdited: body.savedAt, appVersion: APP_VERSION }), ...body };
+  const header = buildHeader(state, { name: doc.name, cubePct: planCubePct(), lastEdited: body.savedAt, appVersion: APP_VERSION });
+  if (body.tabs) {
+    header.pieces = body.tabs.reduce((n, tab) => n + tab.plan.items.length, 0);
+    header.groups = body.tabs.reduce((n, tab) => n + tab.plan.groups.length, 0);
+    header.trailers = body.tabs.reduce((n, tab) => n + tab.plan.trucks.length, 0);
+    header.cubePct = null;
+  }
+  return { header, ...body };
 }
 
 /** Restore the localStorage crash-safety copy on boot. Returns true if a plan was loaded. */
@@ -169,9 +177,9 @@ export function restoreLocal() {
     const older = isOlderPlan(obj);
     const fromVersion = planVersionOf(obj);
     const corruption = older ? detectPalletCorruption(obj) : null;
-    const plan = validatePlan(obj);
+    const plan = validateDocumentPlan(obj);
     applyPrefs(plan.prefs);
-    resetState(plan, { settle: true });   // a stored plan can carry a placement physics disagrees with
+    loadDocumentPlan(plan, { settle: true });   // a stored plan can carry a placement physics disagrees with
     pendingHistory = plan.history || null;
     if (typeof plan.header?.name === 'string' && plan.header.name.trim()) doc.name = plan.header.name.trim();
     doc.localSave = obj.recoveryWithoutHistory ? 'plan-only' : 'saved';
@@ -183,9 +191,9 @@ export function consumePendingHistory() { const h = pendingHistory; pendingHisto
 
 /** Load a plan object into state (validates; resets timeline then restores the file's own). */
 function loadPlanObject(obj) {
-  const plan = validatePlan(obj);
+  const plan = validateDocumentPlan(obj);
   applyPrefs(plan.prefs);
-  resetState(plan, { settle: true });     // see restoreLocal — same reason, same one-off gravity pass
+  loadDocumentPlan(plan, { settle: true });     // see restoreLocal — same reason, same one-off gravity pass
   restoreHistory(plan.history || null);
 }
 
@@ -374,6 +382,14 @@ function downloadBytes(text, filename) {
   } catch (e) { console.warn('Loadnado: backup download failed —', e.message); return false; }
 }
 
+export function backUpBeforePlanTabs() {
+  if (!doc.handle || hasPlanTabs()) return;
+  const before = snapshot();
+  if (!downloadBytes(JSON.stringify(before), backupName(doc.name || doc.fileName, before.version))) {
+    throw new Error('Could not download a backup. Use Save As to work on a separate copy first.');
+  }
+}
+
 /** Enter the frozen "upgrade pending" state. While `upgrade` is set, saveNow() writes NOTHING (file or
  *  localStorage) — the original stays byte-for-byte untouched. `gesture` true → run the consent flow now
  *  (a download needs a user gesture; explicit opens ARE one); false → arm it on the first interaction. */
@@ -424,7 +440,7 @@ async function openParsed(obj, text, handle, { id = null, name = null } = {}) {
   const corruption = older ? detectPalletCorruption(obj) : null; // computed on the raw obj (pre-migration)
   let plan, revision;
   try {
-    plan = validatePlan(obj);
+    plan = validateDocumentPlan(obj);
     revision = await fileSync.fileRevision(text);
   } catch (e) { console.warn('Open failed —', e.message); return false; }
   const gotLock = await attachIdentity(handle, { id, name: name || savedPlanName(plan), revision });
@@ -440,7 +456,7 @@ async function openParsed(obj, text, handle, { id = null, name = null } = {}) {
 
 export async function newDocument() {
   if (!(await guardBeforeLeave())) return false;
-  resetState({ items: [], groups: [], trucks: [], placements: [], activeTruckId: null });
+  loadDocumentPlan({ items: [], groups: [], trucks: [], placements: [], activeTruckId: null });
   restoreHistory(null);
   setUntitled();
   await saveNow();
@@ -754,7 +770,7 @@ const fmtTime = (iso) => { try { return new Date(iso).toLocaleTimeString([], { h
 
 export function mountDocument(el, { openChooser: ocf } = {}) {
   barEl = el; openChooserFn = ocf || null;
-  subscribe(markDirty);
+  subscribe((event) => { if (!event.tabSwitch) markDirty(); });
   onSession(markDirty); // display prefs travel with the plan too
   render();
   return { getDoc, onDoc, newDocument, openViaPicker, openRecent, saveOrSaveAs, saveAs, rename, startDocRename, attemptReconnect, guardBeforeLeave, openChooser, loadFromText, resolveLaunch, setAutosync, isAutosync };

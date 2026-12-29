@@ -77,7 +77,7 @@ function pieceLocation(it) {
 let _render = null, _focusGid = null;
 export function setListFocus(gid) { _focusGid = gid || null; if (_render) _render(); }
 
-export function mountManifestTable(root, { onEdit }) {
+export function mountManifestTable(root, { onEdit, tabs }) {
   const collapsed = new Set(); // groupIds whose piece rows are hidden (persists across renders)
   let didInitCollapse = false;  // one-shot: groups start COLLAPSED when the program (or a plan) opens
   let listFilter = null;        // groupId to show alone ("Filter list to this group"); null = show all
@@ -193,6 +193,7 @@ export function mountManifestTable(root, { onEdit }) {
         : statusText(g, gi, split);
       const cnt = document.createElement('span'); cnt.className = 'mt-grp-count'; cnt.textContent = `${gi.length} pc`;
       idLine.append(bar, stat, cnt);
+      if (g) tabs?.addHandle(idLine, g);
       grp.append(idLine);
 
       // BOTTOM line — size breakdown + expand control (the ONLY expand target)
@@ -347,7 +348,8 @@ export function mountManifestTable(root, { onEdit }) {
       { label: `Unship`, disabled: !shippedIds.length, action: () => setShipped(shippedIds, false) },
       { sep: true },
       // Identity
-      { label: `Rename`, action: () => startRename(g) },
+      ...(tabs?.moveMenu(g) || []),
+      { label: "Rename", action: () => startRename(g) },
       { label: `Recolor…`, action: () => import('./recolor.js').then((m) => m.openRecolor(g.id)).catch(() => {}) },
       { label: `Edit ${gi.length} pieces…`, disabled: !gi.length, action: openBulkEditor },
       { sep: true },
@@ -416,7 +418,7 @@ export function mountManifestTable(root, { onEdit }) {
   _render = render; // expose to setListFocus (focus mode) so it can re-render on focus enter/exit
 
   subscribe((evt) => {
-    if (evt.type === 'state:load') didInitCollapse = false;
+    if (evt.type === 'state:load') { didInitCollapse = false; hideTip(); }
     if (['item:add', 'item:update', 'item:remove', 'group:add', 'group:color', 'group:rename', 'group:remove', 'placement:set', 'placement:clear', 'profile:change', 'labels:change', 'truck:add', 'truck:remove', 'truck:rename', 'state:load'].includes(evt.type)) render();
   });
   onSession((evt) => { if (evt.type === 'spotlight:change' || evt.type === 'units:change') render(); });

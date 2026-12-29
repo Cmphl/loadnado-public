@@ -47,6 +47,19 @@ Cargo: 4 x 100x80x90 | 200 | Display cases
 Cargo: 2 x 120x100x110 | 150 | Rack kits
 ~~~
 
+After saving a profile, choose it beside **Parse paste** in Intake. The paste goes directly
+to cargo review using that profile. Choose **Standard** for ordinary table paste.
+
+### Group tabs (beta)
+
+Turn on **File → Settings → Beta features → Group tabs**. Use **+** above the planner to
+start a blank workspace in the current file and **Rename tab** to name it. Each tab has
+its own groups, staging, equipment and placements. Drag a group by its handle onto a tab
+or right-click the group and choose **Move to tab**. Pull placed cargo off its trailer
+or separate a mixed-group pallet before moving the group. **Save** includes all tabs;
+older Loadnado versions cannot open these tabbed files. Turning off the beta does not hide
+tabs already saved in a file.
+
 ## Auto-pack options
 
 In the trailer workspace, add cargo to staging and select **Auto-pack…** to propose a layout. You can review the results, move pieces by hand, or undo the entire pack as one step.

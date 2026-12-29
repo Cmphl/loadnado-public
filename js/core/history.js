@@ -4,8 +4,8 @@
 // items are edited in place via Object.assign, so a shared reference would corrupt the
 // history. Pure-ish: no DOM; uses Date.now for ordering (browser module, not a workflow).
 
-import { state, subscribe, resetState } from './state.js';
-import { serializePlan, validatePlan } from './persist.js';
+import { state, subscribe } from './state.js';
+import { activePlanTab, captureDocumentPlan, loadDocumentPlan, validateDocumentPlan } from './plan-tabs.js';
 
 // Primitive event → default label. Composite ACTIONS (ship, autopack, import, delete…) override this
 // via evt.action ({label,category}) stamped by state.withAction — see recording below.
@@ -69,7 +69,7 @@ export function subscribeHistory(fn) { subs.add(fn); return () => subs.delete(fn
 // Snapshots are history-FREE plans (serializePlan never carries history) — that keeps the
 // checkpoints from nesting a timeline inside every timeline entry. History rides ALONGSIDE the
 // plan in the saved file (see exportHistory / ui/plan-io), never inside a checkpoint.
-const snap = () => JSON.parse(JSON.stringify(serializePlan(state, null)));
+const snap = () => structuredClone(captureDocumentPlan());
 
 /** Adopt a saved timeline if it is well-formed, else start fresh from the current state.
  *  Checkpoints are deep-cloned so later edits can't mutate the object we were handed. The
@@ -78,7 +78,7 @@ function setTimeline(saved) {
   const cps = saved?.checkpoints, chs = saved?.changes;
   if (Array.isArray(cps) && Array.isArray(chs) && chs.length <= MAX && cps.length === chs.length + 1) {
     try {
-      checkpoints = cps.map((c) => validatePlan(JSON.parse(JSON.stringify(c))));
+      checkpoints = cps.map((c) => validateDocumentPlan(structuredClone(c)));
       changes = chs.map((c) => ({ label: String(c?.label || ''), category: String(c?.category || ''), detail: String(c?.detail || ''), at: Number(c?.at) || 0 }));
       cur = Number.isInteger(saved.cur) ? Math.max(0, Math.min(changes.length, saved.cur)) : changes.length;
       return;
@@ -94,8 +94,8 @@ export function initHistory(saved) {
   if (installed) return; // idempotent: only the first call wires the state listener
   installed = true;
   subscribe((evt) => {
-    if (applying) return;
-    if (evt.type === 'state:load') { checkpoints = [snap()]; changes = []; cur = 0; fire(); return; }
+    if (applying || evt.tabSwitch) return;
+    if (evt.type === 'state:load' && !evt.tabEdit) { checkpoints = [snap()]; changes = []; cur = 0; fire(); return; }
     // A composite action (evt.action) supplies its own label+category; otherwise fall back to the
     // primitive maps. No label AND no action ⇒ a non-user event (truck:active, unit:change…) → ignore.
     const label = evt.action?.label || LABELS[evt.type];
@@ -126,7 +126,12 @@ function goTo(target) {
   const t = Math.max(0, Math.min(changes.length, target));
   if (t === cur) return null;
   const moved = t > cur ? changes[t - 1] : changes[cur - 1]; // label of the change crossed
-  applying = true; resetState(checkpoints[t]); applying = false;
+  applying = true;
+  try {
+    const plan = checkpoints[t];
+    const id = activePlanTab();
+    loadDocumentPlan(plan.tabs?.some((tab) => tab.id === id) ? { ...plan, activeTabId: id } : plan);
+  } finally { applying = false; }
   cur = t; fire();
   return moved ? moved.label : null;
 }

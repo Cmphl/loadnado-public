@@ -3,7 +3,8 @@
 // its persistence; the Save…/Open… buttons here delegate to it. Firefox/Safari (no File System
 // Access) still get a plain file-input open + download save through the document controller.
 
-import { state, resetState } from '../core/state.js';
+import { state, resetState, withAction } from '../core/state.js';
+import { hasPlanTabs, planViewRevision } from '../core/plan-tabs.js';
 import { canSaveLinkedFile } from './file-sync.js';
 import { buildPlanSheets } from '../core/export.js';
 import { buildXlsx } from '../core/xlsx.js';
@@ -92,13 +93,16 @@ export function mountPlanBar(root, { doc } = {}) {
   // into any field land nowhere until then. Same class of bug 0.7.72 already fixed for rename's old
   // window.prompt(); this was the one remaining native dialog.
   root.querySelector('.pb-clear').addEventListener('click', async () => {
+    const revision = planViewRevision();
+    const tabbed = hasPlanTabs();
     const ok = await confirmDialog({
-      title: 'Clear the current plan?',
-      message: 'This removes all cargo, groups, trucks, and placements.',
+      title: tabbed ? 'Clear the current tab?' : 'Clear the current plan?',
+      message: tabbed ? 'This removes all cargo, groups, trucks, and placements from this tab only.' : 'This removes all cargo, groups, trucks, and placements.',
       confirmLabel: 'Clear', danger: true,
     });
-    if (!ok) return;
-    resetState({ items: [], groups: [], trucks: [], placements: [], activeTruckId: null });
+    if (!ok || revision !== planViewRevision()) return;
+    withAction({ label: 'Clear plan tab', category: 'plan' }, () =>
+      resetState({ items: [], groups: [], trucks: [], placements: [], activeTruckId: null }, { tabEdit: tabbed, tabbed }));
     status('Cleared');
   });
 

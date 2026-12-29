@@ -312,7 +312,7 @@ export function setShipped(itemIds, shipped) {
  *
  * It moves nothing that is already resting: restingZ returns a correctly-placed piece's own z.
  */
-export function resetState(snapshot = {}, { settle = false } = {}) {
+export function resetState(snapshot = {}, { settle = false, tabSwitch = false, tabEdit = false, tabbed = false } = {}) {
   state.items.clear(); state.groups.clear(); state.trucks.clear(); state.placements.clear();
   for (const it of snapshot.items || []) state.items.set(it.id, it);
   for (const g of snapshot.groups || []) state.groups.set(g.id, g);
@@ -333,7 +333,7 @@ export function resetState(snapshot = {}, { settle = false } = {}) {
     snapshot.loadOrder && Array.isArray(snapshot.loadOrder.overrides) ? snapshot.loadOrder : emptyLoadOrder());
   // Before the single load event, so it costs no extra redraw and records no history entry.
   if (settle) for (const id of state.trucks.keys()) settleInPlace(id);
-  emit({ type: 'state:load' });
+  emit({ type: 'state:load', tabSwitch, tabEdit, tabbed });
 }
 
 /** Gravity: re-drop every piece on a truck onto its real support so nothing floats.

@@ -108,7 +108,7 @@ function loadProfiles() {
   } catch { return []; }
 }
 
-export function mountIntakeProfiles(button, { pastedText, openReview, closeReview }) {
+export function mountIntakeProfiles(button, { pasteProfile, pastedText, openReview, closeReview }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'ip-dialog';
   dialog.setAttribute('aria-label', 'Import profiles');
@@ -119,13 +119,17 @@ export function mountIntakeProfiles(button, { pastedText, openReview, closeRevie
   const message = (text) => { q('.ip-message').textContent = text; };
   const click = (selector, fn) => q(selector).addEventListener('click', fn);
   const sampleText = q('.ip-sample'), formatText = q('.ip-format'), builder = q('.ip-builder');
+  const pasteKey = STORAGE + '.paste';
   let profiles = loadProfiles(), selected = -1;
+  let pasteIndex = '';
+  try { pasteIndex = localStorage.getItem(pasteKey) || ''; } catch {}
   let type = 'table', by = 'header', editor = 'tags', entries = [], sheet = null;
   let tag = '', target = null, timer, fileRequest = 0;
 
   function refreshEnabled() {
     const enabled = isBetaOn(INTAKE_PROFILES_BETA);
     button.hidden = !enabled;
+    refreshPasteProfiles();
     if (!enabled) {
       if (dialog.open) dialog.close();
       closeReview();
@@ -134,7 +138,21 @@ export function mountIntakeProfiles(button, { pastedText, openReview, closeRevie
   onBeta(({ id }) => { if (id === INTAKE_PROFILES_BETA) refreshEnabled(); });
   refreshEnabled();
 
+  function refreshPasteProfiles() {
+    pasteProfile.closest('label').hidden = !isBetaOn(INTAKE_PROFILES_BETA) || !profiles.length;
+    pasteProfile.innerHTML = option('', 'Standard') + profiles.map((profile, i) => option(i, profile.name)).join('');
+    pasteProfile.value = pasteIndex;
+    if (pasteProfile.selectedIndex < 0) pasteProfile.value = '';
+  }
+
+  function selectPasteProfile(value) {
+    pasteIndex = value;
+    try { localStorage.setItem(pasteKey, value); } catch {}
+  }
+  pasteProfile.addEventListener('change', () => selectPasteProfile(pasteProfile.value));
+
   function refreshLibrary() {
+    refreshPasteProfiles();
     const list = q('.ip-library');
     list.innerHTML = option('-1', 'Unsaved profile') + profiles.map((profile, index) => option(index, profile.name)).join('');
     list.value = String(selected);
@@ -365,6 +383,10 @@ export function mountIntakeProfiles(button, { pastedText, openReview, closeRevie
     if (selected < 0 || !window.confirm('Delete "' + profiles[selected].name + '" from this browser?')) return;
     try {
       persist(profiles.filter((_, index) => index !== selected));
+      if (pasteIndex !== '') {
+        const current = Number(pasteIndex);
+        selectPasteProfile(current === selected ? '' : String(current > selected ? current - 1 : current));
+      }
       selected = -1;
       setProfile(blankProfile(type));
       message('Profile deleted.');
@@ -552,16 +574,24 @@ export function mountIntakeProfiles(button, { pastedText, openReview, closeRevie
       insertInto(event.target, field);
     }
   });
+  function reviewInput(profile, input) {
+    const result = previewIntake(profile, input);
+    if (!result.rows.length) {
+      throw new Error('No cargo matched this profile. ' + (result.issues[0]?.message || 'Check the paste format.'));
+    }
+    const warnings = result.issues.filter((issue) => issue.severity === 'warning');
+    if (warnings.length && !window.confirm(warnings.length + ' source warnings. Only matched cargo reaches review. Continue?')) return false;
+    openReview(result, profile);
+    return true;
+  }
+
   click('.ip-review', () => {
     try {
       const profile = validateProfile(draft(), { named: false }).profile;
-      const result = previewIntake(profile, sample());
-      const unparsed = result.issues.filter((issue) => issue.severity === 'warning');
-      if (unparsed.length && !window.confirm(unparsed.length + ' source warnings. Only matched cargo reaches review. Continue?')) return;
-      openReview(result, profile);
-      dialog.close();
+      if (reviewInput(profile, sample())) dialog.close();
     } catch (error) { message(error.message); }
   });
+
   button.addEventListener('click', () => {
     if (!isBetaOn(INTAKE_PROFILES_BETA)) return;
     if (!hasSample()) sampleText.value = pastedText();
@@ -570,4 +600,9 @@ export function mountIntakeProfiles(button, { pastedText, openReview, closeRevie
     dialog.showModal();
   });
   setProfile(blankProfile());
+  return (text) => {
+    if (!isBetaOn(INTAKE_PROFILES_BETA) || pasteProfile.value === '') return false;
+    reviewInput(profiles[Number(pasteProfile.value)], { text });
+    return true;
+  };
 }

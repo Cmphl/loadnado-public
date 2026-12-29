@@ -58,6 +58,12 @@ In the trailer workspace, add cargo to staging and select **Auto-pack…** to pr
 
 In the pallet workspace, **Auto-pack** builds pallets from staged cartons. Choose the pallet type and groups, set the total pallet height and carton spacing, and decide whether to add more pallets. The stack preview shows how spreading cartons across pallets can change the load height.
 
+## Private UI beta
+
+The [public planner](https://loadnado.com/) is the normal place to work. Invited testers can compare it with a password-protected preview in a separate tab. The preview has a **BETA** label, separate browser recovery and file autosync off by default. Use a copy of a synthetic plan: an explicit **Save** can still update a linked file.
+
+The preview is separate from **File → Settings → Beta features**. You do not need a preview login to try Custom intake profiles in the public planner. See the [beta testing guide](hosting/BETA.md) for access, side-by-side testing and private feedback.
+
 ## Run the planner
 
 The browser app needs Node.js 22 or newer and a current browser. There is no app install, build step, account, or database.
@@ -90,4 +96,4 @@ Run the core invariants with `node test/run-invariants.mjs`. See [test/](test/) 
 
 Loadnado is licensed under [AGPL-3.0-only](LICENSE). See the [license notice](TERMS.md) and [third-party notices](NOTICE) for attribution and trademark information.
 
-Use **Feedback** in the planner to preview a report for the public tracker, or report directly in [GitHub Issues](https://github.com/Cmphl/loadnado-public/issues). Feedback is public. If you include a sample plan or screenshot, use synthetic cargo and shipment details.
+Use **Feedback** in the public planner to preview a report for the public tracker, or report directly in [GitHub Issues](https://github.com/Cmphl/loadnado-public/issues). Feedback is public. If you include a sample plan or screenshot, use synthetic cargo and shipment details.

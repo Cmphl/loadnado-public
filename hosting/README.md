@@ -1,4 +1,10 @@
-# Website feedback
+# Website hosting
+
+The [public planner](https://loadnado.com/) and the private UI preview are separate Cloudflare Workers. The default Wrangler configuration in this repository targets **production**, not the preview. The [private beta guide](BETA.md) covers access, the separate deployment configuration and checks before promotion.
+
+## Production feedback
+
+The following settings apply only to the public site. The private preview does not mount the feedback form or accept feedback API requests. Do not copy production feedback credentials into the beta Worker.
 
 The planner previews the proposed issue before sharing anything. By default, **Continue to GitHub**
 opens a prefilled draft in the public issue tracker, where the visitor can review and publish it.

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added a separate, invitation-only preview for testing interface changes. It uses its own browser storage and starts with file autosync off. The public planner's save settings are unchanged.
 - Added the opt-in Custom intake profiles beta for reusable packing-list and text-manifest formats, with tag and text editors, local previews, and profile export.
 
 - Added an in-window Changelog accessible from the starting screen and the planner.

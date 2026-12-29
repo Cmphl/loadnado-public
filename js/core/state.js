@@ -70,6 +70,17 @@ export function emit(evt) {
 // --- mutations (the only functions allowed to write state) ---
 
 export function addItem(item)   { state.items.set(item.id, item); emit({ type: 'item:add', item }); }
+
+/** Publish a validated intake as a single mutation so repaint, autosave, and history run once. */
+export function addCargoBatch(items, groups, { standby = false } = {}) {
+  if (!items.length) return;
+  for (const group of groups) state.groups.set(group.id, group);
+  for (const item of items) {
+    if (standby) item.standby = true;
+    state.items.set(item.id, item);
+  }
+  emit({ type: 'item:add', item: items[0], count: items.length });
+}
 export function addGroup(group) { state.groups.set(group.id, group); emit({ type: 'group:add', group }); }
 export function addTruck(truck) { state.trucks.set(truck.id, truck); emit({ type: 'truck:add', truck }); }
 

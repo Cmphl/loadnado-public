@@ -19,7 +19,14 @@ import { makeFlagStore } from './flags.js';
 
 /** The flags themselves. `id` is the stable key written to localStorage — renaming one silently
  *  resets it for every existing user, so don't. */
+export const INTAKE_PROFILES_BETA = 'custom-intake-profiles';
+
 export const BETA_FEATURES = [
+  {
+    id: INTAKE_PROFILES_BETA,
+    label: 'Custom intake profiles',
+    note: 'Build and reuse your own packing-list and text-manifest formats. Files are read in this browser.',
+  },
   {
     id: 'drums',
     label: 'Drums, barrels & canisters',

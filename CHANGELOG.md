@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added the opt-in Custom intake profiles beta for reusable packing-list and text-manifest formats, with tag and text editors, local previews, and profile export.
+
 - Added an in-window Changelog accessible from the starting screen and the planner.
 - Documented trailer and pallet Auto-pack options in the public README.
 - Clarified when a plan is saved in the browser versus written to a linked file, and protected linked files from overwriting changes made elsewhere.

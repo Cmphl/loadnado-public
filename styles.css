@@ -2058,3 +2058,46 @@ body:has(.hh-box:not([hidden])) .pm-panel { top: 210px; }
 .dt-tip.dt-bad { background: #b0281a; color: #fff; }
 .dt-tip.dt-warn { background: #fbf1dc; color: #6b4600; border: 1px solid #e7cf9a; }
 .dt-tip.dt-ok { background: #17222e; color: #fff; }
+
+/* Opt-in import profile builder. */
+.ip-dialog { width: min(1120px, 95vw); max-height: 91vh; padding: 0; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--panel); color: var(--ink); box-sizing: border-box; }
+.ip-dialog[open] { display: flex; flex-direction: column; }
+.ip-dialog::backdrop { background: rgba(0, 0, 0, .6); }
+.ip-heading, .ip-dialog footer { display: flex; align-items: center; padding: 12px 18px; background: var(--panel); }
+.ip-heading { justify-content: space-between; border-bottom: 1px solid var(--line); }
+.ip-heading h2 { margin: 0; font-size: 18px; }
+.ip-dialog footer { justify-content: flex-end; border-top: 1px solid var(--line); flex-shrink: 0; margin: 0; }
+.ip-body { padding: 14px 18px; overflow: auto; min-height: 0; }
+.ip-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
+.ip-controls label, .ip-pattern label { display: inline-flex; gap: 5px; align-items: center; }
+.ip-dialog :is(button, select, input:not([type="checkbox"]), textarea) { color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 5px 8px; font: inherit; }
+.ip-dialog button, .imp-profiles { cursor: pointer; }
+.ip-dialog button:disabled { opacity: .55; cursor: default; }
+.ip-dialog button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.ip-dialog .ip-review { background: var(--accent); border-color: var(--accent); color: #fff; }
+.ip-dialog :is([hidden], .ip-controls [hidden]) { display: none; }
+.ip-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-bottom: 12px; }
+.ip-layout section, .ip-preview { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.ip-dialog h3 { margin: 0 0 7px; font-size: 14px; }
+.ip-dialog p { margin: 4px 0 8px; }
+.ip-dialog :is(.ip-hint, .ip-status, .ip-file-name) { color: var(--muted); }
+.ip-dialog .ip-message:empty { display: none; }
+.ip-dialog textarea { display: block; width: 100%; box-sizing: border-box; font-family: ui-monospace, Consolas, monospace; resize: vertical; }
+.ip-table-config { margin-top: 8px; }
+.ip-row, .ip-width { width: 65px; }
+.ip-tag-bar { display: flex; flex-wrap: wrap; gap: 4px; margin: 7px 0; }
+.ip-dialog .ip-tag { border-radius: 999px; cursor: grab; font-size: 11px; }
+.ip-column-list, .ip-pattern-list { max-height: 235px; overflow: auto; }
+.ip-column, .ip-pattern { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px; border-bottom: 1px solid var(--line); }
+.ip-column span { overflow-wrap: anywhere; }
+.ip-pattern label, .ip-pattern input { min-width: 0; flex: 1; }
+.ip-column-list + .ip-controls, .ip-pattern-list + .ip-controls { margin-top: 8px; }
+.ip-preview-scroll { overflow: auto; }
+.ip-preview table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.ip-preview :is(th, td) { text-align: left; vertical-align: top; padding: 5px 7px; border-bottom: 1px solid var(--line); }
+.ip-preview td { min-width: 58px; overflow-wrap: anywhere; }
+.ip-preview details { margin-top: 7px; }
+.ip-preview ul { max-height: 180px; overflow: auto; }
+.ip-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+.ip-skip-row { white-space: nowrap; }
+@media (max-width: 760px) { .ip-layout { grid-template-columns: minmax(0, 1fr); } }

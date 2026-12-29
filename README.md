@@ -28,6 +28,25 @@ Built by [Victor Szeto](https://www.linkedin.com/in/victor-szeto-162a89260/), a 
 
 ![Loading report example](image4.png)
 
+### Custom intake profiles (beta)
+
+Open **File → Settings → Beta features → Custom intake profiles**, then choose **Import profiles** in the cargo intake panel. The **Try an example** button loads a synthetic sample for the selected format type.
+
+- **Table:** paste a table or open a CSV, TSV, or Excel file (first worksheet). Drop field tags on the source headings, or use **Text** to enter mappings such as '"Units" = {qty}'. Headerless tables can use column letters, such as 'A = {qty}'.
+- **Text manifest:** build patterns from fixed labels and field tags. For example, type the rules below with weight set to total per cargo line. The first record field supplies the group for each repeated cargo entry.
+- **Reuse:** choose **Save profile** to keep the format in this browser. Export and import a profile JSON file to share the format without sharing your shipment sample. Preview and review the cargo before committing. No account or AI key is needed.
+
+~~~text
+record "Shipment: {group}"
+item "Cargo: {qty} x {dims} | {weight} | {description}"
+~~~
+
+~~~text
+Shipment: North Pier
+Cargo: 4 x 100x80x90 | 200 | Display cases
+Cargo: 2 x 120x100x110 | 150 | Rack kits
+~~~
+
 ## Auto-pack options
 
 In the trailer workspace, add cargo to staging and select **Auto-pack…** to propose a layout. You can review the results, move pieces by hand, or undo the entire pack as one step.

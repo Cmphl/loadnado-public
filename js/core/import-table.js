@@ -7,14 +7,23 @@ import { isLegacyExampleRow } from './intake-template.js';
 
 /** RFC-ish CSV parser: quotes, "" escapes, quoted newlines; delimiter auto-detected
  *  (comma / tab / semicolon). Returns an array of rows (arrays of string cells). */
-export function parseDelimited(text) {
+export function parseDelimited(text, { delimiter = 'auto', keepBlanks = false, maxRows = Infinity, maxColumns = Infinity, strict = false } = {}) {
   text = String(text).replace(/^﻿/, ''); // strip BOM
   const firstLine = (text.split(/\r?\n/).find((l) => l.trim()) || '');
   const count = (ch) => (firstLine.split(ch).length - 1);
-  const delim = [[',', count(',')], ['\t', count('\t')], [';', count(';')]].sort((a, b) => b[1] - a[1])[0][0];
+  const delim = delimiter === 'auto' ? [[',', count(',')], ['\t', count('\t')], [';', count(';')]].sort((a, b) => b[1] - a[1])[0][0] : delimiter;
   const rows = []; let row = []; let field = ''; let inQ = false;
-  const pushField = () => { row.push(field); field = ''; };
-  const pushRow = () => { pushField(); rows.push(row); row = []; };
+  const pushField = () => {
+    if (row.length >= maxColumns) throw new Error('The table exceeds the column limit.');
+    row.push(field);
+    field = '';
+  };
+  const pushRow = () => {
+    if (rows.length >= maxRows) throw new Error('The table exceeds the row limit.');
+    pushField();
+    rows.push(row);
+    row = [];
+  };
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (inQ) {
@@ -26,8 +35,9 @@ export function parseDelimited(text) {
     else if (c === '\n') pushRow();
     else field += c;
   }
+  if (strict && inQ) throw new Error('The table ends inside a quoted value. Check the source or delimiter.');
   if (field.length || row.length) pushRow();
-  return rows.filter((r) => r.some((c) => c.trim() !== ''));
+  return keepBlanks ? rows : rows.filter((r) => r.some((c) => c.trim() !== ''));
 }
 
 const FIELD_KEYS = {

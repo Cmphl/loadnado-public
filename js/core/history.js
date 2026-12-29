@@ -34,7 +34,7 @@ const SAVE_CAP = 20; // how many trailing changes travel inside the saved plan J
 function describe(evt) {
   try {
     switch (evt.type) {
-      case 'item:add':
+      case 'item:add':      return evt.count > 1 ? evt.count + ' pieces' : evt.item?.description || 'General cargo';
       case 'item:update':   return evt.item?.description || 'General cargo';
       case 'placement:set': return state.items.get(evt.placement?.itemId)?.description || 'General cargo';
       case 'placement:clear': return state.items.get(evt.itemId)?.description || 'General cargo';
@@ -105,7 +105,7 @@ export function initHistory(saved) {
     const now = Date.now();
     const atTip = cur === changes.length;
     const top = atTip ? changes[changes.length - 1] : null;
-    if (top && top.label === label && now - top.at < COALESCE_MS) {
+    if (evt.action?.coalesce !== false && top && top.label === label && now - top.at < COALESCE_MS) {
       top.at = now;                               // fold a burst into the tip change…
       if (detail && detail !== top.detail) top.detail = ''; // …dropping the name if it spanned subjects
       checkpoints[cur] = snap();                  // refresh the tip checkpoint

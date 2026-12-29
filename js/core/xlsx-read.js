@@ -93,16 +93,19 @@ function colIndex(ref) {
 }
 
 /** Worksheet XML → rows[][] of cell strings (dense; blanks filled to the widest row). */
-function parseSheet(xml, shared) {
+function parseSheet(xml, shared, { physicalRows = false, maxRows = Infinity, maxColumns = Infinity }) {
   const rows = [];
-  for (const rowXml of xml.match(/<row\b[\s\S]*?<\/row>/g) || []) {
+  for (const row of xml.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
     const cells = [];
-    for (const c of rowXml.matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>|<c\b([^>]*)\/>/g)) {
-      const attrs = c[1] || c[3] || '';
+    const position = physicalRows ? Number(/\br="(\d+)"/.exec(row[1])?.[1] ?? rows.length + 1) : rows.length + 1;
+    if (position < 1 || position > maxRows) throw new Error('The worksheet exceeds the row limit.');
+    for (const c of (row[2] ?? '').matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+      const attrs = c[1] || '';
       const inner = c[2] || '';
       const ref = (attrs.match(/r="([^"]+)"/) || [])[1];
       const type = (attrs.match(/t="([^"]+)"/) || [])[1];
       const idx = ref ? colIndex(ref) : cells.length;
+      if (idx < 0 || idx >= maxColumns) throw new Error('The worksheet exceeds the column limit.');
       let val = '';
       if (type === 's') { // shared string
         const v = (inner.match(/<v>([\s\S]*?)<\/v>/) || [])[1];
@@ -116,14 +119,15 @@ function parseSheet(xml, shared) {
       cells[idx] = val;
     }
     for (let i = 0; i < cells.length; i++) if (cells[i] == null) cells[i] = '';
-    rows.push(cells);
+    while (rows.length < position - 1) rows.push([]);
+    rows[position - 1] = cells;
   }
   const width = rows.reduce((m, r) => Math.max(m, r.length), 0);
   return rows.map((r) => { while (r.length < width) r.push(''); return r; });
 }
 
 /** Read the first worksheet of an .xlsx ArrayBuffer → rows[][] (array of arrays of strings). */
-export async function readXlsx(arrayBuffer) {
+export async function readXlsx(arrayBuffer, limits = {}) {
   const buf = arrayBuffer;
   const entries = readCentralDirectory(buf);
   // Pick the first worksheet part (sheet1.xml if present, else the lowest-numbered one).
@@ -132,7 +136,7 @@ export async function readXlsx(arrayBuffer) {
   if (!sheetNames.length) throw new Error('no worksheet found in the .xlsx');
   const shared = parseSharedStrings(await xmlText(buf, entries.get('xl/sharedStrings.xml')));
   const sheetXml = await xmlText(buf, entries.get(sheetNames[0]));
-  return parseSheet(sheetXml, shared);
+  return parseSheet(sheetXml, shared, limits);
 }
 
 /** rows[][] → a TSV string (for handing a spreadsheet to the AI as text). */

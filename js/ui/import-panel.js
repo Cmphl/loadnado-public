@@ -5,12 +5,15 @@ import { parseDelimited, detectMapping, toReviewRows, mappingNote, unitsFromHead
 import { templateCsv, templateWorkbook, aiPrompt, extractFencedBlock } from '../core/intake-template.js';
 import { buildXlsx } from '../core/xlsx.js';
 import { toCanonLength, toCanonWeight } from '../core/units.js';
-import { resolveGroup, commitPieces } from './commit.js';
+import { commitIntakeBatch, resolveGroup, commitPieces } from './commit.js';
 import { setActiveGroup } from './session.js';
 import { state, moveToStandby, withAction } from '../core/state.js';
 import { confirmDialog } from './confirm.js';
 import { getKey, getModel, onKeyChange, parseWithAI, mapTableWithAI, editRowsWithAI, itemsToReviewRows } from './ai.js';
 import { readXlsx, rowsToTsv, isXlsxFile } from '../core/xlsx-read.js';
+import { mountIntakeProfiles } from './intake-profiles.js';
+import { MAX_IMPORT_PIECES } from '../core/intake-format.js';
+import { perPieceWeight } from '../core/intake-profiles.js';
 
 const TEMPLATE = `
   <h3 class="imp-title">Import cargo (paste, Excel/CSV, or AI)<button type="button" class="imp-expand" title="Open the importer in a large window">⤢ Expand</button></h3>
@@ -19,6 +22,7 @@ const TEMPLATE = `
     <label>Weight <select class="imp-wt"><option value="kg">kg</option><option value="lb">lb</option></select></label>
     <label>Weight is <select class="imp-basis"><option value="total">total / row</option><option value="perPiece">per piece</option><option value="perPallet">per pallet</option></select></label>
     <button type="button" class="imp-parse">Parse paste</button>
+    <button type="button" class="imp-profiles" hidden>Import profiles</button>
     <label class="imp-file">Upload Excel/CSV…<input type="file" accept=".xlsx,.csv,.tsv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
     <label class="imp-file-ai" title="Upload an Excel/CSV file and let ChatGPT interpret it — handles messy rows, e.g. several pallet sizes on one line">Excel/CSV → AI…<input type="file" accept=".xlsx,.csv,.tsv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
     <button type="button" class="imp-template" title="Download a blank Excel template — a Cargo sheet to fill in, and a How to use sheet explaining every column">Excel template</button>
@@ -64,6 +68,22 @@ export function mountImportPanel(root) {
   const aiOpts = () => ({ key: getKey(), model: getModel(), hint: hintText.value.trim() });
   const review = q('.imp-review');
   let lastCsvText = ''; // raw text of the most recent CSV upload, so "Parse with AI" can use it too
+  mountIntakeProfiles(q('.imp-profiles'), {
+    pastedText: () => q('.imp-text').value,
+    openReview: ({ rows, issues }, profile) => {
+      lastCsvText = '';
+      const warnings = issues.filter((issue) => issue.severity === 'warning').length;
+      const name = esc(profile.name || 'Unsaved import profile');
+      renderReview(rows, profile, name + ' — review quantities, units, and weights before adding cargo.' +
+        (warnings ? ' ' + warnings + ' source warnings were noted in the profile preview.' : ''), { custom: true });
+    },
+    closeReview: () => {
+      if (review.dataset.custom === 'true') {
+        review.replaceChildren();
+        delete review.dataset.custom;
+      }
+    },
+  });
   // The review table is far wider than the panel, so a note spanning the table would run off-screen.
   // Publish the VISIBLE width for the exclusion note to pin itself to — kept live, because the
   // importer can be expanded into a large window and back.
@@ -381,10 +401,10 @@ export function mountImportPanel(root) {
     }));
   }
 
-  function renderReview(rows, profile, note = '') {
-    // Every import path lands here, so this is the one place rows that aren't cargo get caught. They
-    // are marked, not removed — see core/import-table.js flagExclusions.
-    rows = flagExclusions(rows);
+  function renderReview(rows, profile, note = '', { custom = false } = {}) {
+    review.dataset.custom = String(custom);
+    // Profile tables were already classified in preview; manifest patterns explicitly mark cargo.
+    if (!custom) rows = flagExclusions(rows);
     const included = () => rows.filter((r) => !r.excluded).length;
     const basisLabel = profile.weightBasis === 'total' ? 'total' : profile.weightBasis === 'perPallet' ? 'per pallet' : 'per piece';
     const prof = state.groupingProfile;
@@ -398,8 +418,8 @@ export function mountImportPanel(root) {
       const seen = new Set(rows.map((r) => r[key]).filter((u) => allowed.includes(u)));
       return seen.size === 1 ? [...seen][0] : null;
     };
-    const defLen = onlyUnit('dimUnit', LEN_UNITS) || (LEN_UNITS.includes(q('.imp-dim').value) ? q('.imp-dim').value : 'in');
-    const defWt = onlyUnit('weightUnit', WT_UNITS) || (WT_UNITS.includes(q('.imp-wt').value) ? q('.imp-wt').value : 'lb');
+    const defLen = (custom ? profile.dimUnit : onlyUnit('dimUnit', LEN_UNITS)) || (LEN_UNITS.includes(q('.imp-dim').value) ? q('.imp-dim').value : 'in');
+    const defWt = (custom ? profile.weightUnit : onlyUnit('weightUnit', WT_UNITS)) || (WT_UNITS.includes(q('.imp-wt').value) ? q('.imp-wt').value : 'lb');
     const body = rows.map((r, i) => {
       const rl = LEN_UNITS.includes(r.dimUnit) ? r.dimUnit : defLen;
       const rw = WT_UNITS.includes(r.weightUnit) ? r.weightUnit : defWt;
@@ -407,9 +427,9 @@ export function mountImportPanel(root) {
       <tr class="rev-row${r.excluded ? ' rev-excluded' : ''}" data-i="${i}">
         <td class="rev-cb"><span class="rc-cb"></span></td>
         <td><input class="rf" data-f="qty" type="number" min="1" value="${r.qty}"></td>
-        <td><input class="rf" data-f="description" value="${(r.description || '').replace(/"/g, '&quot;')}" placeholder="(describe)"></td>
-        <td><input class="rf grp" data-f="tier1" value="${(r.provenance?.consolidationRef || '').replace(/"/g, '&quot;')}" placeholder="${esc(prof.tier1Label)}"></td>
-        <td><input class="rf grp" data-f="tier2" value="${(r.provenance?.consignmentRef || '').replace(/"/g, '&quot;')}" placeholder="${esc(prof.tier2Label)}"></td>
+        <td><input class="rf" data-f="description" value="${esc(r.description)}" placeholder="(describe)"></td>
+        <td><input class="rf grp" data-f="tier1" value="${esc(r.provenance?.consolidationRef)}" placeholder="${esc(prof.tier1Label)}"></td>
+        <td><input class="rf grp" data-f="tier2" value="${esc(r.provenance?.consignmentRef)}" placeholder="${esc(prof.tier2Label)}"></td>
         <td class="rev-kind"><div class="imp-kind-pill">
           <button type="button" class="bx-pill${r.kind === 'carton' ? '' : ' active'}" data-kind="other">Crate/pallet</button>
           <button type="button" class="bx-pill${r.kind === 'carton' ? ' active' : ''}" data-kind="carton">Carton</button>
@@ -425,7 +445,7 @@ export function mountImportPanel(root) {
           <span class="imp-stack-base"></span>
           ${r.stackConflict ? `<span class="imp-stack-flag" title="Conflicting stack rating in the source: ${esc(String(r.stackConflict.primary))} vs ${esc(String(r.stackConflict.alt))}${r.stackConflict.note ? ' — “' + esc(r.stackConflict.note) + '”' : ''}. Defaulted to the lower (${esc(String(r.stackConflict.primary))}). A 2-vs-3 gap is usually ‘total layers’ vs ‘layers on top’ — confirm with the shipper, don’t resolve by rule.">⚠ ${esc(String(r.stackConflict.primary))}/${esc(String(r.stackConflict.alt))}</span><label class="imp-stack-ackwrap" title="Acknowledge the conflicting stack rating before committing"><input type="checkbox" class="imp-stack-ack"> ok</label>` : ''}
         </td>
-        <td class="rev-warn">${(r.warnings || []).join('; ')}</td>
+        <td class="rev-warn">${esc([r.sourceLoc, ...(r.warnings || [])].filter(Boolean).join(' · '))}${custom ? '<br><button type="button" class="ip-skip-row" aria-pressed="false">Skip row</button>' : ''}${custom && r.warnings.some((warning) => /unit|unrecognized/.test(warning)) ? '<br><label><input type="checkbox" class="ip-ack-values"> Confirm units/type</label>' : ''}</td>
       </tr>${r.excluded ? `
       <tr class="rev-excl-note" data-for="${i}"><td colspan="14"><div class="rev-excl-in"><button type="button" class="rev-include" title="Import this row after all">Include</button><span class="rev-excl-why">Not imported — ${esc(r.excluded.reason)}.</span></div></td></tr>`
       // A row KEPT but questioned (a total that doesn't add up): imported as it stands, said out loud.
@@ -468,9 +488,21 @@ export function mountImportPanel(root) {
         <thead><tr><th class="rev-cb-h"></th><th>Qty</th><th>Description</th><th>${esc(prof.tier1Label)}</th><th>${esc(prof.tier2Label)}</th><th>Type</th><th>L</th><th>W</th><th>H</th><th>Dim&nbsp;unit</th><th>Wt (${basisLabel})</th><th>Wt&nbsp;unit</th><th title="Max stack layers, total incl. base — 1 = no stacking, blank = no limit. Shows the load the bottom piece carries.">Stack</th><th>Warnings</th></tr></thead>
         <tbody>${body}</tbody>
       </table>
-      <div class="imp-nl"><input type="text" class="imp-nl-text" placeholder="Edit with AI — e.g. “delete rows with no weight”, “set Group to ACME”, “make weights per pallet”"><button type="button" class="imp-nl-apply" title="Send these rows + your instruction to ChatGPT and apply its edits (key in ⚙ Settings)">Apply edit</button><span class="imp-nl-msg"></span></div>
+      ${custom ? '' : `<div class="imp-nl"><input type="text" class="imp-nl-text" placeholder="Edit with AI — e.g. “delete rows with no weight”, “set Group to ACME”, “make weights per pallet”"><button type="button" class="imp-nl-apply" title="Send these rows + your instruction to ChatGPT and apply its edits (key in ⚙ Settings)">Apply edit</button><span class="imp-nl-msg"></span></div>`}
       <div class="imp-commit"><button type="button" class="imp-commit-btn">Commit ${included()} row(s)</button>${rows.some((r) => r.stackConflict) ? `<button type="button" class="imp-ack-all" title="Tick “ok” on every row with a conflicting stack rating">OK all stack conflicts</button>` : ''}<label class="imp-standby-opt" title="Commit these pieces straight into standby instead of staging"><input type="checkbox" class="imp-standby-chk"> Add all to standby</label><button type="button" class="imp-clear" title="Discard all parsed rows and start over">Clear rows</button><span class="imp-msg"></span></div>`;
-    review.querySelector('.imp-commit-btn').addEventListener('click', () => commitReview(rows, profile));
+    review.querySelector('.imp-commit-btn').addEventListener('click', () => commitReview(rows, profile, { custom }));
+    for (const button of review.querySelectorAll('.ip-skip-row')) {
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const tr = button.closest('.rev-row');
+        if (tr.classList.contains('rev-excluded') && button.getAttribute('aria-pressed') === 'false') return;
+        const skip = tr.classList.toggle('rev-excluded');
+        button.textContent = skip ? 'Restore row' : 'Skip row';
+        button.setAttribute('aria-pressed', skip);
+        const counted = review.querySelectorAll('.rev-row:not(.rev-excluded)').length;
+        review.querySelector('.imp-commit-btn').textContent = 'Commit ' + counted + ' row(s)';
+      });
+    }
     // Include an excluded row after all — the exclusion is a judgement, and the operator overrules it here.
     // The reason sits in its own row directly UNDER the struck-through one, starting at the left edge:
     // the review is far wider than the panel, and in the last column it was off-screen, which left a
@@ -659,32 +691,39 @@ export function mountImportPanel(root) {
     renderReview(newRows, profile, `Applied edit: “${instruction.trim()}” — ${newRows.length} row(s). Review before committing.`);
   }
 
-  function commitReview(rows, profile) {
+  function commitReview(rows, profile, { custom = false } = {}) {
     // A conflicting stack rating must be visibly acknowledged before it can be committed.
-    const unacked = [...review.querySelectorAll('.rev-row')].filter((tr) => tr.querySelector('.imp-stack-flag') && !tr.querySelector('.imp-stack-ack')?.checked);
+    const unacked = [...review.querySelectorAll('.rev-row')].filter((tr) => (!custom || !tr.classList.contains('rev-excluded')) &&
+      tr.querySelector('.imp-stack-flag') && !tr.querySelector('.imp-stack-ack')?.checked);
     if (unacked.length) {
       const m = review.querySelector('.imp-commit .imp-msg');
       if (m) m.textContent = `${unacked.length} row(s) have a conflicting stack rating — tick “ok” to confirm before committing.`;
       return;
     }
-    const basis = q('.imp-basis').value;
+    if (custom && review.querySelector('.rev-row:not(.rev-excluded) .ip-ack-values:not(:checked)')) {
+      review.querySelector('.imp-commit .imp-msg').textContent = 'Confirm the flagged units or cargo settings, or skip those rows.';
+      return;
+    }
+    const basis = custom ? profile.weightBasis : q('.imp-basis').value;
     const toStandby = !!review.querySelector('.imp-standby-chk')?.checked;
-    const before = new Set(state.items.keys()); // to find the pieces we're about to create (for standby)
     let pieces = 0, lastGroup = null, skipped = 0;
+    const prepared = [];
     review.querySelectorAll('.rev-row').forEach((tr, i) => {
       if (tr.classList.contains('rev-excluded')) return; // shown, struck through, not imported
       const f = (name) => tr.querySelector(`.rf[data-f="${name}"]`).value;
       const dimUnit = tr.querySelector('.imp-uom-len').value;   // per-row units chosen in the dropdowns
       const weightUnit = tr.querySelector('.imp-uom-wt').value;
-      const qty = Math.max(1, parseInt(f('qty'), 10) || 1);
+      const qty = custom ? Number(f('qty')) : Math.max(1, parseInt(f('qty'), 10) || 1);
       const l = parseFloat(f('l')), w = parseFloat(f('w')), h = parseFloat(f('h')), wRaw = parseFloat(f('weight'));
-      if (![l, w, h, wRaw].every(n => Number.isFinite(n) && n > 0)) { skipped++; return; } // incomplete — counted, and said
-      const perPiece = basis === 'total' ? wRaw / qty : wRaw;
+      if (![l, w, h, wRaw].every(n => Number.isFinite(n) && n > 0) ||
+        !Number.isSafeInteger(qty) || qty <= 0 || custom && f('stack') && (!Number.isSafeInteger(+f('stack')) || +f('stack') < 1)) {
+        skipped++;
+        return;
+      }
+      const perPiece = perPieceWeight(wRaw, qty, basis);
       const tier1 = f('tier1').trim();  // Group (tier 1 / consolidation) — now editable in the review
       const tier2 = f('tier2').trim();  // Sub-group (tier 2 / consignment)
-      // The staging group is labelled by the sub-group (falling back to the group), hued by tier 1.
-      const group = resolveGroup(tier2 || tier1, tier1);
-      if (group) lastGroup = group.id;
+
       // Stack rating: layers TOTAL incl. base (1 ⇒ non-stackable / nothing on top; blank ⇒ no limit).
       const stackVal = tr.querySelector('.imp-stack')?.value;
       const layers = (stackVal === '' || stackVal == null) ? null : Math.max(1, parseInt(stackVal, 10) || 1);
@@ -693,17 +732,42 @@ export function mountImportPanel(root) {
         description: f('description').trim(),
         l: toCanonLength(l, dimUnit), w: toCanonLength(w, dimUnit), h: toCanonLength(h, dimUnit),
         weight: toCanonWeight(perPiece, weightUnit),
-        groupId: group ? group.id : null,
         kind,
         bearsLoad: layers === 1 ? false : true, canBeStacked: true, maxWeightOnTop: null,
         maxStackLayers: layers,
-        provenance: { ...(rows[i]?.provenance || {}), ...(tier1 && { consolidationRef: tier1 }), ...(tier2 && { consignmentRef: tier2 }), source: 'pattern' },
+        provenance: { ...(rows[i]?.provenance || {}), ...(tier1 && { consolidationRef: tier1 }), ...(tier2 && { consignmentRef: tier2 }), source: custom ? 'intake-profile' : 'pattern' },
       };
-      withAction({ label: 'Import cargo', category: 'cargo' }, () => commitPieces(qty, base));
+      if (custom && ![base.l, base.w, base.h, base.weight].every((number) => Number.isFinite(number) && number > 0)) {
+        skipped++;
+        return;
+      }
+      prepared.push({ qty, base, tier1, tier2 });
       pieces += qty;
     });
-    if (toStandby) moveToStandby([...state.items.keys()].filter((id) => !before.has(id))); // fresh pieces → standby
+    if (custom && (skipped || !pieces || pieces > MAX_IMPORT_PIECES)) {
+      review.querySelector('.imp-commit .imp-msg').textContent = skipped
+        ? 'Correct or skip ' + skipped + ' row(s) with invalid quantities, dimensions, weights, or stack ratings.'
+        : pieces ? 'Use at most ' + MAX_IMPORT_PIECES + ' pieces per import.' : 'Include at least one row.';
+      return;
+    }
+    // Profiles may expand thousands of pieces. Publish the new groups and items together and keep
+    // each click (including a direct-to-standby import) as one independent history checkpoint.
+    if (custom) {
+      lastGroup = withAction({ label: 'Import cargo', category: 'cargo', coalesce: false }, () =>
+        commitIntakeBatch(prepared, { standby: toStandby, matchTier1: true }));
+    } else {
+      const before = toStandby ? new Set(state.items.keys()) : null;
+      withAction({ label: 'Import cargo', category: 'cargo' }, () => {
+        for (const { qty, base, tier1, tier2 } of prepared) {
+          const group = resolveGroup(tier2 || tier1, tier1);
+          if (group) lastGroup = group.id;
+          commitPieces(qty, { ...base, groupId: group?.id ?? null });
+        }
+      });
+      if (toStandby) moveToStandby([...state.items.keys()].filter((id) => !before.has(id)));
+    }
     if (lastGroup) setActiveGroup(lastGroup);
+    delete review.dataset.custom;
     q('.imp-text').value = '';
     lastCsvText = ''; // the uploaded file persists in the intake only through commit — this is it
     // An incomplete row was always skipped here — silently, so a row could vanish between the review

@@ -20,6 +20,8 @@ import { paintSwatch, pieceSwatch, tint } from './hatch.js';
 import { labelParts, primaryLabel } from '../core/labels.js';
 import { fromCanonLength, fromCanonWeight } from '../core/units.js';
 import { openContextMenu } from './context-menu.js';
+import { visiblePlanGroups } from '../core/plan-tabs.js';
+import { onBeta, PLAN_TABS_BETA } from './beta.js';
 import { confirmDialog } from './confirm.js';
 import { openAutopack } from './autopack-dialog.js';
 import { addManyToQueue } from './place-mode.js';
@@ -86,7 +88,7 @@ export function mountManifestTable(root, { onEdit, tabs }) {
     const spot = session.spotGroup;
     const prof = state.groupingProfile;
     const lu = session.lengthUnit, wu = session.weightUnit;
-    const groups = [...state.groups.values()];
+    const groups = visiblePlanGroups();
     // Exclude transient pallet slabs (kind:'pallet' WITH a palletType) — deck artifacts with a
     // DERIVED identity (core/pallet-identity.js), not shipment freight; they have no groupId by
     // design (state.js loadPalletIntoTrailer) and would otherwise pile into a bogus "Ungrouped"
@@ -193,7 +195,7 @@ export function mountManifestTable(root, { onEdit, tabs }) {
         : statusText(g, gi, split);
       const cnt = document.createElement('span'); cnt.className = 'mt-grp-count'; cnt.textContent = `${gi.length} pc`;
       idLine.append(bar, stat, cnt);
-      if (g) tabs?.addHandle(idLine, g);
+      if (g) tabs?.addHandle(idLine, g, grp);
       grp.append(idLine);
 
       // BOTTOM line — size breakdown + expand control (the ONLY expand target)
@@ -419,8 +421,9 @@ export function mountManifestTable(root, { onEdit, tabs }) {
 
   subscribe((evt) => {
     if (evt.type === 'state:load') { didInitCollapse = false; hideTip(); }
-    if (['item:add', 'item:update', 'item:remove', 'group:add', 'group:color', 'group:rename', 'group:remove', 'placement:set', 'placement:clear', 'profile:change', 'labels:change', 'truck:add', 'truck:remove', 'truck:rename', 'state:load'].includes(evt.type)) render();
+    if (['item:add', 'item:update', 'item:remove', 'group:add', 'group:color', 'group:rename', 'group:remove', 'group:order', 'placement:set', 'placement:clear', 'profile:change', 'labels:change', 'truck:add', 'truck:remove', 'truck:rename', 'state:load'].includes(evt.type)) render();
   });
+  onBeta(({ id }) => { if (id === PLAN_TABS_BETA) render(); });
   onSession((evt) => { if (evt.type === 'spotlight:change' || evt.type === 'units:change') render(); });
   render();
 }

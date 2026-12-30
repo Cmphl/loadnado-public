@@ -1,6 +1,7 @@
 import { mountTabReorder } from './tab-reorder.js';
 import { subscribe } from '../core/state.js';
-import { activePlanTab, addPlanTab, hasPlanTabs, nextTabName, planTabs, planViewRevision, renamePlanTab, reorderPlanTab, selectPlanTab, transferGroup } from '../core/plan-tabs.js';
+import { activePlanTab, addPlanTab, deletePlanTab, hasPlanTabs, nextTabName, planTabs, planViewRevision,
+  renamePlanTab, reorderPlanGroup, reorderPlanTab, selectPlanTab, transferGroup, visiblePlanGroups } from '../core/plan-tabs.js';
 import { isBetaOn, onBeta, PLAN_TABS_BETA } from './beta.js';
 import { backUpBeforePlanTabs, getDoc } from './document.js';
 import { openContextMenu } from './context-menu.js';
@@ -30,12 +31,65 @@ export function mountPlanTabs(root) {
   });
   const dialog = document.createElement('dialog');
   dialog.className = 'plan-tab-dialog';
-  dialog.innerHTML = '<form><h3></h3><label>Tab name<input required maxlength="60" autocomplete="off"></label><small class="plan-tab-format-note" hidden></small><p role="alert"></p><div><button type="button">Cancel</button><button type="submit">Save</button></div></form>';
+  dialog.innerHTML = '<form><h3></h3><label>Tab name<input required maxlength="60" autocomplete="off"></label><small class="plan-tab-format-note" hidden></small><p role="alert"></p><div><button class="plan-tab-delete" type="button">Delete tab…</button><button class="plan-tab-cancel" type="button">Cancel</button><button type="submit">Save</button></div></form>';
   document.body.append(dialog);
   const form = dialog.querySelector('form');
   const input = form.querySelector('input');
-  let saveName;
-  dialog.querySelector('[type=button]').addEventListener('click', () => dialog.close());
+  let saveName, editingTab;
+  dialog.querySelector('.plan-tab-cancel').addEventListener('click', () => dialog.close());
+  const deleteButton = dialog.querySelector('.plan-tab-delete');
+  const removal = document.createElement('dialog');
+  removal.className = 'plan-tab-dialog plan-tab-removal';
+  removal.setAttribute('aria-labelledby', 'plan-tab-delete-title');
+  removal.innerHTML = '<form><h3 id="plan-tab-delete-title"></h3>' +
+    '<fieldset><legend>What should happen to the shipments?</legend>' +
+    '<label><input required type="radio" name="shipments" value="move">Move shipments to another tab</label>' +
+    '<label class="plan-tab-target" hidden>Destination tab<select></select></label>' +
+    '<label><input required type="radio" name="shipments" value="delete">Delete all shipments in this tab</label>' +
+    '</fieldset><p class="plan-tab-delete-detail"></p><p role="alert"></p>' +
+    '<div><button type="button">Cancel</button><button type="submit" disabled>Delete tab</button></div></form>';
+  document.body.append(removal);
+  const removalForm = removal.querySelector('form');
+  const target = removalForm.querySelector('select');
+  const submitRemoval = removalForm.querySelector('[type=submit]');
+  const errorText = removalForm.querySelector('[role=alert]');
+  const detail = removalForm.querySelector('.plan-tab-delete-detail');
+  let removeTab;
+
+  function updateRemoval() {
+    const choice = removalForm.elements.shipments.value;
+    const moving = choice === 'move';
+    target.closest('label').hidden = !moving;
+    target.required = moving;
+    submitRemoval.disabled = !choice || (moving && !target.value);
+    submitRemoval.textContent = moving ? 'Move shipments and delete tab' : 'Delete tab and shipments';
+    detail.textContent = moving ? 'Cargo, equipment, and placements move together. The destination keeps its existing plan.' :
+      choice ? 'This also removes this tab’s equipment and placements. You can undo it in History.' : '';
+  }
+  removalForm.addEventListener('change', updateRemoval);
+  removalForm.querySelector('[type=button]').addEventListener('click', () => removal.close());
+  removalForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (submitRemoval.disabled) return;
+    try {
+      removeTab(removalForm.elements.shipments.value === 'move' ? target.value : null);
+      removal.close();
+      list.querySelector('[aria-selected=true]')?.focus();
+    } catch (error) { errorText.textContent = error.message; }
+  });
+  deleteButton.addEventListener('click', () => {
+    const tab = editingTab;
+    if (planViewRevision() !== tab.revision) { form.querySelector('[role=alert]').textContent = 'The plan changed. Open Edit tab again.'; return; }
+    removalForm.reset();
+    errorText.textContent = '';
+    removalForm.querySelector('h3').textContent = 'Delete ' + tab.name + '?';
+    target.replaceChildren(new Option('Choose a tab', ''),
+      ...planTabs().filter((entry) => entry.id !== tab.id).map((entry) => new Option(entry.name, entry.id)));
+    removeTab = guardedEdit((targetId) => deletePlanTab(tab.id, { targetId }), false);
+    updateRemoval();
+    dialog.close();
+    removal.showModal();
+  });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     try { saveName(input.value); dialog.close(); list.querySelector('[aria-selected=true]')?.focus(); }
@@ -123,7 +177,11 @@ export function mountPlanTabs(root) {
     field.select();
   }
 
-  function editName(title, name, apply) {
+  function editTab(tab) {
+    const title = 'Edit tab';
+    editingTab = { ...tab, revision: planViewRevision() };
+    deleteButton.disabled = planTabs().length < 2;
+    deleteButton.title = deleteButton.disabled ? 'Keep at least one tab in the plan' : '';
     const linkedUpgrade = !hasPlanTabs() && !!getDoc().handle;
     const note = form.querySelector('.plan-tab-format-note');
     note.hidden = !linkedUpgrade;
@@ -132,8 +190,8 @@ export function mountPlanTabs(root) {
     form.querySelector('h3').textContent = title;
     dialog.setAttribute('aria-label', title);
     form.querySelector('p').textContent = '';
-    input.value = name;
-    saveName = guardedEdit(apply, linkedUpgrade);
+    input.value = tab.name;
+    saveName = guardedEdit((value) => renamePlanTab(tab.id, value), linkedUpgrade);
     dialog.showModal();
     input.select();
   }
@@ -182,14 +240,14 @@ export function mountPlanTabs(root) {
       folder.className = 'plan-folder';
       folder.setAttribute('role', 'presentation');
       folder.innerHTML = '<svg aria-hidden="true"><path/></svg>';
-      const rename = () => editName('Rename tab', tab.name, value => renamePlanTab(tab.id, value));
+      const edit = () => editTab(tab);
       const selected = tab.id === activePlanTab();
       const control = button(tab.name, () => {
         if (progress.isActive()) return;
         selectPlanTab(tab.id);
         list.querySelector('[aria-selected=true]')?.focus();
       });
-      control.title = tab.name + ' - Drag to reorder, F2 to rename';
+      control.title = tab.name + ' - Drag to reorder, F2 to edit';
       control.setAttribute('aria-keyshortcuts', 'F2 Shift+ArrowLeft Shift+ArrowRight');
       const label = document.createElement('span');
       label.textContent = tab.name;
@@ -199,7 +257,7 @@ export function mountPlanTabs(root) {
       control.setAttribute('aria-controls', 'manifest-table plan-workspace');
       control.tabIndex = selected ? 0 : -1;
       control.addEventListener('keydown', (event) => {
-        if (event.key === 'F2') { event.preventDefault(); rename(); return; }
+        if (event.key === 'F2') { event.preventDefault(); edit(); return; }
         if (event.shiftKey && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
           event.preventDefault();
           reorder(index, index + (event.key === 'ArrowLeft' ? -1 : 1), true);
@@ -228,9 +286,9 @@ export function mountPlanTabs(root) {
           if (payload.revision === planViewRevision()) move(payload.groupId, tab.id);
         } catch { /* not a valid group payload */ }
       });
-      const pen = button('', rename);
+      const pen = button('', edit);
       pen.className = 'plan-tab-edit';
-      pen.title = 'Rename ' + tab.name;
+      pen.title = 'Edit tab: ' + tab.name;
       pen.setAttribute('aria-label', pen.title);
       pen.tabIndex = selected ? 0 : -1;
       pen.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l4 4M4 20l4.5-1 12-12a2.9 2.9 0 0 0-4-4l-12 12z"/></svg>';
@@ -275,16 +333,67 @@ export function mountPlanTabs(root) {
   new ResizeObserver(layout).observe(list);
   document.fonts.ready.then(layout);
 
+  const groupOrderingEnabled = () => isBetaOn(PLAN_TABS_BETA) || hasPlanTabs();
   const otherTabs = () => planTabs().filter((tab) => tab.id !== activePlanTab());
+  let heldGroup, dropCard;
+
+  function clearGroupDrop() {
+    dropCard?.classList.remove('plan-group-drop-before', 'plan-group-drop-after');
+    dropCard = null;
+  }
+
+  function moveWithinTab(groupId, anchor, after) {
+    try {
+      assertEditable();
+      if (reorderPlanGroup(groupId, anchor, after)) status.textContent = 'Group order updated.';
+    } catch (error) { status.textContent = error.message; }
+  }
+
+  function addGroupDropTarget(card, group) {
+    const canDrop = (event) => heldGroup && heldGroup.id !== group.id && heldGroup.revision === planViewRevision() &&
+      event.dataTransfer.types.includes(DRAG_TYPE);
+    const isAfter = (event) => {
+      const box = card.getBoundingClientRect();
+      return event.clientY >= box.top + box.height / 2;
+    };
+    card.addEventListener('dragover', (event) => {
+      if (!canDrop(event)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      clearGroupDrop();
+      dropCard = card;
+      card.classList.add(isAfter(event) ? 'plan-group-drop-after' : 'plan-group-drop-before');
+    });
+    card.addEventListener('dragleave', (event) => {
+      if (dropCard === card && !card.contains(event.relatedTarget)) clearGroupDrop();
+    });
+    card.addEventListener('drop', (event) => {
+      if (!canDrop(event)) return;
+      event.preventDefault();
+      clearGroupDrop();
+      moveWithinTab(heldGroup.id, group.id, isAfter(event));
+    });
+  }
   function moveMenu(group) {
     const revision = planViewRevision();
-    return otherTabs().map((tab) => ({ label: 'Move to tab: ' + tab.name, action: () => {
-      if (revision === planViewRevision()) move(group.id, tab.id);
-    } }));
+    if (!groupOrderingEnabled()) return [];
+    const groups = visiblePlanGroups();
+    const index = groups.findIndex((entry) => entry.id === group.id);
+    const reorder = (target, after) => () => {
+      if (target && revision === planViewRevision()) moveWithinTab(group.id, target.id, after);
+    };
+    return [
+      { label: 'Move group up', disabled: index <= 0, action: reorder(groups[index - 1], false) },
+      { label: 'Move group down', disabled: index < 0 || index >= groups.length - 1, action: reorder(groups[index + 1], true) },
+      ...otherTabs().map((tab) => ({ label: 'Move to tab: ' + tab.name, action: () => {
+        if (revision === planViewRevision()) move(group.id, tab.id);
+      } })),
+    ];
   }
 
   subscribe((event) => {
     if (event.type !== 'state:load') return;
+    clearGroupDrop();
     if (event.tabbed) {
       session.activeGroupId = null;
       session.highlightIds = null;
@@ -295,22 +404,25 @@ export function mountPlanTabs(root) {
   });
   onBeta(({ id }) => { if (id === PLAN_TABS_BETA) render(); });
   render();
-  return { moveMenu, addHandle(row, group) {
-    if (!otherTabs().length) return;
+  return { moveMenu, addHandle(row, group, card) {
+    if (!groupOrderingEnabled()) return;
+    addGroupDropTarget(card, group);
     const handle = button('⠿', (event) => {
       event.stopPropagation();
       const box = handle.getBoundingClientRect();
       openContextMenu(box.left, box.bottom, moveMenu(group));
     });
     handle.className = 'plan-tab-drag';
-    handle.title = 'Drag to a tab or choose a destination';
-    handle.setAttribute('aria-label', 'Move ' + group.label + ' to tab');
+    handle.title = 'Drag to reorder this group or move it to another tab';
+    handle.setAttribute('aria-label', 'Move group: ' + group.label);
     handle.draggable = true;
     handle.addEventListener('dragstart', (event) => {
       event.stopPropagation();
+      heldGroup = { id: group.id, revision: planViewRevision() };
       event.dataTransfer.effectAllowed = 'move';
-      event.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ groupId: group.id, revision: planViewRevision() }));
+      event.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ groupId: heldGroup.id, revision: heldGroup.revision }));
     });
+    handle.addEventListener('dragend', () => { heldGroup = null; clearGroupDrop(); });
     row.append(handle);
   } };
 }

@@ -2318,3 +2318,14 @@ body:has(.hh-box:not([hidden])) .pm-panel { top: 210px; }
   .group-workspace .mt-id .mt-splitbar { order: 1; flex-basis: 42px; }
   .group-workspace .mt-grp-ref { max-width: 52px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+
+.plan-tab-dialog .plan-tab-delete { margin-right: auto; color: #a32c24; }
+.plan-tab-dialog button:disabled { opacity: .55; cursor: not-allowed; }
+.plan-tab-removal fieldset { margin: 16px 20px; padding: 0; border: 0; }
+.plan-tab-removal legend { padding: 0; font-weight: 600; }
+.plan-tab-removal fieldset label { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+.plan-tab-removal fieldset label[hidden] { display: none; }
+.plan-tab-removal .plan-tab-target { margin-inline-start: 24px; }
+.plan-tab-removal .plan-tab-delete-detail { color: var(--mut); }
+.mt-grp.plan-group-drop-before { box-shadow: 0 -4px 0 var(--accent); }
+.mt-grp.plan-group-drop-after { box-shadow: 0 4px 0 var(--accent); }

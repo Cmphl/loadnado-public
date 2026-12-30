@@ -52,13 +52,16 @@ to cargo review using that profile. Choose **Standard** for ordinary table paste
 
 ### Group tabs (beta)
 
-Turn on **File → Settings → Beta features → Group tabs**. Use **+** above the planner to
-start a blank workspace in the current file and **Rename tab** to name it. Each tab has
-its own groups, staging, equipment and placements. Drag a group by its handle onto a tab
-or right-click the group and choose **Move to tab**. Pull placed cargo off its trailer
-or separate a mixed-group pallet before moving the group. **Save** includes all tabs;
-older Loadnado versions cannot open these tabbed files. Turning off the beta does not hide
-tabs already saved in a file.
+Turn on **File → Settings → Beta features → Group tabs**. Use **+** beside the Groups panel
+to create a blank workspace. Each tab has its own groups, staging, equipment, and placements.
+Drag a group handle above or below another group to reorder it, or onto another tab to move it.
+You can also use the group’s right-click menu. Unload cargo from trailers or separate a
+mixed-group pallet before moving a single group.
+
+Use the tab’s **Edit** pencil to rename or delete it. To delete a tab, choose whether to remove
+its shipments or move them with their equipment and placements to another tab. Group reordering,
+transfers, and deletions can be undone in History. Save keeps all tabs; older versions without
+tab support cannot open tabbed files. Turning off the beta does not hide saved tabs.
 
 ## Auto-pack options
 

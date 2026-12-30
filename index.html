@@ -10,17 +10,19 @@
 <body>
   <!-- Skeleton shell. Panes wired in build steps 2,4,6. -->
   <header><strong>Loadnado</strong><button type="button" id="wk-hamburger" class="wk-hamburger" title="File, panels &amp; settings" aria-haspopup="true" aria-expanded="false">☰ <span class="wk-hamburger-lbl">File</span></button><button type="button" id="wk-hotkeys" class="wk-hotkeys" title="Keyboard shortcuts — view and remap">⌨ <span class="wk-hotkeys-lbl">Shortcuts</span></button><div id="doc-bar" class="doc-bar"><!-- active document: name + status chip --></div><span id="app-ver" class="app-ver"></span><button type="button" id="changelog-link" class="foot-terms">Changelog</button><div id="plan-bar" class="plan-bar"></div></header>
-  <section id="plan-tabs" class="plan-tabs" aria-label="Group tabs" hidden></section>
   <main class="app" id="app-main">
     <!-- Activity rail: toggles the Groups dock + the Intake/History overlays (VS Code / Figma pattern). -->
     <nav id="wk-rail" class="wk-rail" aria-label="Workspace panels"><!-- rail buttons injected --></nav>
     <!-- Groups DOCK: shrinks the canvas (open during work). Groups list + lifecycle + detailed tools. -->
     <aside class="app-left" id="dock-groups">
-      <section id="manifest-table"><!-- Groups: two-line rows + per-piece expand + menu --></section>
+      <div class="group-workspace">
+        <nav id="plan-tabs" class="plan-tabs" aria-label="Group tabs" hidden></nav>
+        <section id="manifest-table"><!-- Groups: two-line rows + per-piece expand + menu --></section>
+      </div>
       <section id="standby"><!-- cargo lifecycle: standby + shipped split-count panel --></section>
     </aside>
     <!-- Right column: canvas + interaction, scrolls normally. -->
-    <div class="app-right">
+    <div class="app-right" id="plan-workspace">
       <section id="trucks"><!-- truck tabs + toolbar --></section>
       <section id="staging"><!-- unplaced items, drag source --></section>
       <section id="views"><!-- one editable 2D + iso card per trailer, stacked --></section>

@@ -2191,16 +2191,130 @@ body:has(.hh-box:not([hidden])) .pm-panel { top: 210px; }
   .ip-message:not(:empty) { flex-basis: 100%; order: -1; }
 }
 
-/* Group planning tabs sit above both the Groups dock and the trailer workspace. */
-.plan-tabs { position: sticky; top: 0; z-index: 56; display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 60px; border-bottom: 1px solid var(--line); background: var(--panel); }
+/* Planning tabs share the Groups card; only its strip scrolls horizontally. */
+.group-workspace { flex: none; min-width: 0; }
 .plan-tabs[hidden], .imp-paste-profile[hidden] { display: none; }
-.plan-tab-list, .plan-tab-actions { display: flex; gap: 4px; align-items: center; }
-.plan-tab-list { min-width: 0; overflow-x: auto; }
-.plan-tab-list button { flex: 0 0 auto; white-space: nowrap; }
-.plan-tab-list [aria-selected="true"], .plan-tab-list .tab-drop-target { border-color: var(--accent); box-shadow: inset 0 -2px var(--accent); }
-.plan-tab-status { font-size: 12px; }
-.plan-tab-status:empty { display: none; }
-.plan-tab-drag { flex: 0 0 auto; cursor: grab; padding: 0 4px; user-select: none; }
-.plan-tab-dialog h3 { margin: 0 0 12px; }
-.plan-tab-dialog form > div { display: flex; justify-content: flex-end; gap: 8px; }
-.plan-tab-dialog p:empty { display: none; }
+.app-left:has(.plan-tabs:not([hidden])) {
+  /* Clear the floating activity rail without taking space from the loading floor. */
+  padding-left: calc(62px - clamp(16px, 1.4vw, 32px));
+  container-type: inline-size;
+}
+.plan-tabs:not([hidden]) + #manifest-table {
+  border: 1px solid #628dbe; border-radius: var(--radius); padding: 14px 12px 12px;
+}
+.plan-tabs:not([hidden]) + #manifest-table .mt-profile { padding: 3px 0 9px; gap: 6px 10px; }
+.plan-tabs {
+  position: sticky; top: 0; z-index: 2; display: block;
+  padding: 4px 10px 0; margin-bottom: -1px;
+  background: linear-gradient(var(--bg) calc(100% - 1px), transparent 0);
+}
+.plan-tab-row { display: flex; position: relative; align-items: end; }
+.plan-tab-list { display: flex; position: relative; align-items: end; min-width: 0; overflow: auto hidden; scrollbar-width: none; }
+.plan-tab-list::-webkit-scrollbar { display: none; }
+.plan-folder {
+  position: relative; flex: none; isolation: isolate; height: 34px;
+  color: #566579; --paper: #e1e6ec; --edge: #b4bfcd;
+}
+.plan-folder + .plan-folder { margin-left: -19px; }
+.plan-folder > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: -1; }
+.plan-folder > svg path { fill: var(--paper); stroke: var(--edge); stroke-width: 1.1; }
+.plan-folder:is(:hover, :focus-within) { --paper: #edf2f8; --edge: #91a8c2; z-index: 1; color: #28476c; }
+.plan-folder:has([aria-selected=true]) { --paper: white; --edge: #628dbe; height: 38px; z-index: 2; color: #205ba1; }
+.plan-folder:has([aria-selected=true]) > svg path { stroke-width: 1.25; }
+.plan-folder.tab-drop-target { --paper: #deedff; --edge: var(--active); z-index: 3; }
+.plan-folder.tab-drop-target > svg path { stroke-dasharray: 4 2; stroke-width: 2; }
+.plan-folder button, .plan-tab-add, .plan-tab-drag {
+  display: flex; align-items: center; justify-content: center; font: 600 13px/18px 'IBM Plex Sans', system-ui, sans-serif;
+  color: inherit; border: none; border-radius: 6px; background: transparent; cursor: pointer; padding: 0;
+}
+.plan-folder [role=tab] { padding: 0 35px; height: 100%; min-width: 98px; max-width: 168px; cursor: grab; user-select: none; touch-action: none; }
+.plan-folder [aria-selected=true] { font-weight: 700; }
+.plan-folder span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.plan-tab-edit { position: absolute; right: 16px; top: calc(50% - 12px); width: 24px; height: 24px; opacity: 0; pointer-events: none; }
+.plan-folder:is(:hover,:focus-within) .plan-tab-edit { opacity: 1; pointer-events: auto; }
+.plan-folder:is(:hover,:focus-within) span { transform: translateX(-10px); }
+.plan-tab-edit:hover { background: radial-gradient(circle,#dfedff 58%,transparent 60%); color: #154d8e; }
+@media (hover: none) {
+  .plan-folder .plan-tab-edit { opacity: 1; pointer-events: auto; }
+  .plan-folder span { transform: translateX(-10px); }
+}
+.plan-tab-actions { display: flex; gap: 4px; align-items: center; flex: none; margin: 0 0 2px 4px; z-index: 3; }
+.plan-tab-actions:has(.plan-tab-add) { margin-left: -8px; padding-right: 6px; }
+.plan-tab-add {
+  width: 32px; height: 29px; border-radius: 5px; background: #f8fbff;
+  color: #205ba1; border: 1px solid #94aecf; box-shadow: 0 1px 2px #16395d26;
+  transform: skewX(22deg);
+}
+.plan-tab-actions:has(.plan-tab-draft) { margin: 0 0 0 -19px; align-items: end; }
+.plan-folder.plan-tab-draft {
+  width: 168px; height: 38px; display: flex; align-items: center; justify-content: center;
+  --paper: white; --edge: #628dbe; color: #205ba1;
+}
+.plan-tab-draft input {
+  width: 94px; min-width: 0; padding: 2px 4px; border: 1px solid #628dbe; border-radius: 4px;
+  background: white; color: #203952; font: 600 13px/18px 'IBM Plex Sans', system-ui, sans-serif;
+}
+.plan-tab-draft input[aria-invalid] { border-color: #ab2935; }
+.plan-tab-draft button { width: 24px; height: 24px; font-size: 16px; }
+.plan-tab-draft button:hover { background: #dcecff; }
+.plan-tab-add svg { transform: skewX(-22deg); }
+.plan-tab-add:hover { background: #dcecff; border-color: #628dbe; color: #154d8e; }
+.plan-tab-add + select:not([hidden]) { margin-left: 6px; }
+.plan-tabs button:focus-visible, .plan-tab-drag:focus-visible { outline: 2px solid var(--active); outline-offset: -3px; }
+.plan-folder [role=tab]:focus-visible span { text-decoration: underline 2px; text-underline-offset: 3px; }
+.plan-folder [role=tab]:focus-visible { outline: none; }
+.plan-folder.moving { opacity: .35; }
+.plan-tab-list.reordering .plan-tab-edit, .plan-tab-ghost .plan-tab-edit { visibility: hidden; }
+.plan-tab-list.reordering span { transform: none; }
+.plan-tab-list.reordering [role=tab] { cursor: grabbing; }
+.plan-folder.plan-tab-ghost {
+  position: fixed; z-index: 9999; pointer-events: none; --paper: white; --edge: #3678bf;
+  color: #205ba1; filter: drop-shadow(0 4px 4px #253a5c35); opacity: .95;
+}
+.plan-tab-ghost [role=tab] { width: 100%; padding: 0 19px; min-width: 0; }
+.plan-tab-marker { position: absolute; bottom: 1px; width: 3px; height: 36px; z-index: 5; pointer-events: none; background: #2463aa; border-radius: 2px; box-shadow: 0 0 0 1px white; }
+.plan-tab-marker::before { content: ""; display: block; width: 7px; height: 7px; border-radius: 50%; background: #2463aa; margin: -1px 0 0 -2px; }
+.plan-tab-status:not(:empty) { display: block; padding: 6px; font-size: 12px; overflow-wrap: anywhere; }
+.plan-tab-drag { flex: 0 0 24px; height: 24px; color: #455971; font-size: 16px; cursor: grab; user-select: none; }
+.plan-tab-drag:hover { background: var(--sel-row); color: #154d8e; }
+.plan-tab-drag:active { cursor: grabbing; }
+
+.plan-tab-dialog {
+  width: min(380px, 94vw); padding: 0; border: 0; border-radius: 12px;
+  color: var(--ink); background: var(--panel); box-shadow: 0 24px 70px #0f172a55;
+}
+.plan-tab-dialog::backdrop { background: #0e1c30a3; }
+.plan-tab-dialog h3 { margin: 0; padding: 14px 20px; background: #172b44; color: white; font-size: 18px; }
+.plan-tab-dialog label { display: grid; gap: 6px; margin: 18px 20px; color: #344963; font-size: 13px; font-weight: 600; }
+.plan-tab-dialog input, .plan-tab-dialog button {
+  border: 1px solid #c2cedc; border-radius: 7px; background: var(--panel);
+  color: var(--ink); padding: 7px 12px; min-width: 0; font: inherit; font-size: 14px;
+}
+.plan-tab-dialog input { font-weight: 400; }
+.plan-tab-dialog form > div { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
+.plan-tab-dialog button { cursor: pointer; font-weight: 600; }
+.plan-tab-dialog button:hover { background: var(--sel-row); }
+.plan-tab-dialog [type=submit] { color: white; background: #205ba1; border-color: #205ba1; }
+.plan-tab-dialog [type=submit]:hover { background: #164880; }
+.plan-tab-dialog :focus-visible { outline: 2px solid var(--active); outline-offset: 2px; }
+.plan-tab-dialog p, .plan-tab-format-note:not([hidden]) { display: block; margin: 0 20px 14px; font-size: 13px; color: #92400e; }
+.plan-tab-dialog p { color: #b91c1c; }
+
+.plan-tab-actions select {
+  width: 30px; height: 30px; padding: 0; border: 1px solid var(--line-strong);
+  border-radius: 6px; cursor: pointer; appearance: none; color: transparent;
+  background: var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' fill='none' stroke='%23455971' stroke-width='2'/%3E%3C/svg%3E") center / 14px no-repeat;
+}
+.plan-tab-actions option { color: var(--ink); background: var(--panel); }
+.plan-tab-actions select:focus-visible { outline: 2px solid var(--active); }
+@container (max-width: 365px) {
+  .plan-folder [role=tab] { min-width: 84px; padding-inline: 28px; font-size: 12px; }
+  .plan-folder .plan-tab-edit { right: 13px; }
+  .plan-folder:is(:hover,:focus-within) span { transform: translateX(-7px); }
+  .group-workspace .mt-id { gap: 4px; padding: 5px 6px; flex-wrap: wrap; }
+  .group-workspace .mt-grp-count { margin-left: auto; }
+  .group-workspace .mt-grp-name { max-width: calc(100% - 168px); }
+  .group-workspace .mt-status-txt { order: 2; flex: 1 1 70%; text-align: left; }
+  .group-workspace .mt-id .mt-splitbar { order: 1; flex-basis: 42px; }
+  .group-workspace .mt-grp-ref { max-width: 52px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

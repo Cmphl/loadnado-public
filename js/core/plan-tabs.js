@@ -87,6 +87,17 @@ export function renamePlanTab(id, name) {
   applyTabEdit(candidate, 'Rename plan tab');
 }
 
+// Move the workspace as a unit. Its ID, active selection and cargo never change.
+export function reorderPlanTab(id, index) {
+  if (!tabs) return;
+  const from = tabs.findIndex(tab => tab.id === id);
+  if (from < 0 || !Number.isInteger(index) || index < 0 || index >= tabs.length || from === index) return;
+  const candidate = captureDocumentPlan();
+  const [entry] = candidate.tabs.splice(from, 1);
+  candidate.tabs.splice(index, 0, entry);
+  applyTabEdit(candidate, 'Reorder plan tabs');
+}
+
 export function selectPlanTab(id) {
   if (!tabs || id === activeId || !tabs.some((tab) => tab.id === id)) return;
   loadDocumentPlan({ ...captureDocumentPlan(), activeTabId: id }, { tabSwitch: true });

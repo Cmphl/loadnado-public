@@ -17,9 +17,10 @@ export function mountChangelog(dialog) {
       const notes = document.createDocumentFragment();
       let list;
       for (const line of (await response.text()).split(/\r?\n/)) {
-        if (line.startsWith('## ')) {
-          const heading = document.createElement('h3');
-          heading.textContent = line.slice(3);
+        if (line.startsWith('## ') || line.startsWith('### ')) {
+          const section = line.startsWith('### ');
+          const heading = document.createElement(section ? 'h4' : 'h3');
+          heading.textContent = line.slice(section ? 4 : 3);
           notes.append(heading);
           list = null;
         } else if (line.startsWith('- ')) {

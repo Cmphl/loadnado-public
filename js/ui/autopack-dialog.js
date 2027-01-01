@@ -5,10 +5,9 @@
 //   Trailer:   pack selected groups into a chosen trailer; loose cartons are opt-in.
 // Read/writes through the sanctioned state mutators only.
 
-import { state, stagingItems, addTruck, removeTruck, place, setActiveTruck, manifestForTruck, containersForWorkspace, nextNumberedLabel, loadPalletIntoTrailer, containerEnvelope, withAction } from '../core/state.js';
+import { state, stagingItems, addTruck, placeMany, place, setActiveTruck, manifestForTruck, containersForWorkspace, nextNumberedLabel, loadPalletIntoTrailer, containerEnvelope, withAction } from '../core/state.js';
 import { createPlacement } from '../core/model.js';
 import { palletContainerFromType, PALLET_TYPES } from '../core/pallets.js';
-import { proposePacking } from '../core/pack/extreme-points.js';
 import { proposeMultiPacking, splitWouldPlace, describeSplitGain } from '../core/pack/multi.js';
 import { stackCartonsFlat, groupBySize, heightChart } from '../core/pack/pallet-stack.js';
 import { equipmentList, truckFromEquipment } from '../core/equipment.js';
@@ -38,7 +37,7 @@ function cartonGroupsInStaging() {
 // on the deck and, on APPLY, we load the real pallet (loadPalletIntoTrailer) at that spot rather than
 // place()-ing a phantom item. Its id IS the pallet container's id (a truck id), so apply can tell them
 // apart from loose cargo (state.trucks.has(id)).
-function builtPalletBlocks() {
+export function builtPalletBlocks() {
   const out = [];
   for (const pal of containersForWorkspace('palletize')) {
     const rows = manifestForTruck(pal.id);
@@ -50,7 +49,9 @@ function builtPalletBlocks() {
     out.push({
       id: pal.id, description: pal.label, l: env.w, w: env.d, h: height,
       weight: (pal.palletWeight || 0) + rows.reduce((s, r) => s + r.item.weight, 0),
-      groupId: rows[0]?.item.groupId || null, kind: 'pallet', bearsLoad: true, canBeStacked: false, __pallet: true,
+      // An envelope reserves space. An uneven carton top is not a solid shelf.
+      memberGroups: [...new Set(rows.map(r => r.item.groupId || null))],
+      groupId: rows[0]?.item.groupId || null, kind: 'pallet', bearsLoad: false, canBeStacked: false, __pallet: true,
     });
   }
   return out;
@@ -58,12 +59,14 @@ function builtPalletBlocks() {
 function anyGroupsInStaging() {
   const byGroup = new Map();
   const bump = (it, isPallet) => {
-    const key = it.groupId || (isPallet ? '__pal_' + it.id : '__ungrouped__');
-    if (!byGroup.has(key)) byGroup.set(key, { id: it.groupId || null, label: it.groupId ? (state.groups.get(it.groupId)?.label || 'Group') : (isPallet ? it.description : 'Ungrouped'), color: state.groups.get(it.groupId)?.color || '#8896a6', n: 0, cartons: 0, pallets: 0 });
+    const key = it.groupId || '__ungrouped__';
+    if (!byGroup.has(key)) byGroup.set(key, { id: it.groupId || null, label: it.groupId ? (state.groups.get(it.groupId)?.label || 'Group') : 'Ungrouped', color: state.groups.get(it.groupId)?.color || '#8896a6', n: 0, cartons: 0, pallets: 0 });
     const g = byGroup.get(key); g.n++; if (it.kind === 'carton') g.cartons++; if (isPallet) g.pallets++;
   };
   for (const it of stagingItems()) bump(it, false);
-  for (const b of builtPalletBlocks()) bump(b, true); // built pallets are packable too
+  for (const b of builtPalletBlocks()) {
+    for (const groupId of b.memberGroups) bump({ ...b, groupId }, true);
+  }
   return [...byGroup.values()];
 }
 
@@ -84,8 +87,8 @@ export function mountAutopackDialog(root) {
 
   function openPalletize() {
     const groups = cartonGroupsInStaging();
-    const palId = PALLET_TYPES[0].id;
-    const palletOpts = PALLET_TYPES.map(t => `<option value="${esc(t.id)}">${esc(t.label)}</option>`).join('');
+    const palId = state.trucks.get(state.activeTruckId)?.palletType ?? PALLET_TYPES[0].id;
+    const palletOpts = PALLET_TYPES.map(t => `<option value="${esc(t.id)}"${t.id === palId ? ' selected' : ''}>${esc(t.label)}</option>`).join('');
     root.innerHTML = `<div class="ap-back"><form class="ap-card">
       <h3 class="ap-title">Auto-pack cartons onto pallets</h3>
       ${groups.length ? '' : '<p class="ap-empty">No cartons in staging to pack.</p>'}
@@ -97,12 +100,12 @@ export function mountAutopackDialog(root) {
         <div class="ap-groups">${groups.map(g => `<label class="ap-gi"><input type="checkbox" class="ap-gchk" data-id="${esc(g.id ?? '')}" checked><i style="background:${esc(g.color)}"></i>${esc(g.label)}<b>${g.n}</b></label>`).join('')}</div>
       </div>
       <div class="ap-sec ap-opts">
-        <label class="ap-opt">Max pallet height <input type="number" class="ap-maxh" value="72" min="12" step="1"> ${session.lengthUnit} <span class="ap-hint ap-maxh-alt"></span></label>
+        <label class="ap-opt">Max pallet height <input type="number" class="ap-maxh" value="${Number(fromCanonLength(72, session.lengthUnit).toFixed(8))}" min="0" step="any" required> ${session.lengthUnit} <span class="ap-hint ap-maxh-alt"></span></label>
         <label class="ap-opt">Carton margin <input type="number" class="ap-pad" value="0" min="0" step="1"> in <span class="ap-hint">(gap between cartons)</span></label>
         <label class="ap-opt"><input type="checkbox" class="ap-autoadd" checked> Auto-add pallets of the same type</label>
         <div class="ap-opt ap-oh-note"></div>
       </div>
-      <div class="ap-sec"><div class="ap-lbl">Stack preview</div><div class="ap-chart"></div></div>
+      <div class="ap-sec"><div class="ap-lbl">Height estimate · most common size only, before weight and stacking checks</div><div class="ap-chart"></div></div>
       <div class="ap-actions">
         <button type="button" class="ap-run" ${groups.length ? '' : 'disabled'}>Pack</button>
         <button type="button" class="ap-cancel">Cancel</button>
@@ -110,7 +113,7 @@ export function mountAutopackDialog(root) {
       </div>
     </form></div>`;
     const q = (s) => root.querySelector(s);
-    const maxTotalCanon = () => { const v = parseFloat(q('.ap-maxh').value) || 72; return toCanon(v); };
+    const maxTotalCanon = () => Math.max(0, toCanon(Number(q('.ap-maxh').value)));
     // Live "= N other-unit" readout beside the max-height field, so the cap reads in both cm and inches.
     const refreshMaxAlt = () => {
       const alt = q('.ap-maxh-alt'); if (!alt) return;
@@ -120,7 +123,8 @@ export function mountAutopackDialog(root) {
     const refreshChart = () => {
       refreshMaxAlt();
       const chart = q('.ap-chart');
-      const pal = palletContainerFromType(q('.ap-pallet').value);
+      const type = q('.ap-pallet').value;
+      const pal = emptyActivePallet(type) || palletContainerFromType(type);
       const overhang = overhangSetting();
       const maxTotalH = maxTotalCanon();
       // representative carton = the first selected group's most common size
@@ -130,10 +134,11 @@ export function mountAutopackDialog(root) {
       // Preview the most-populous carton size; distribute that many cartons across 1..N pallets.
       const repGroup = groupBySize(cartons).sort((a, b) => b.length - a.length)[0];
       const rep = repGroup[0], total = repGroup.length;
-      const ch = heightChart(rep, pal, { maxTotalH, allowOverhang: overhang, roofH: tallestRoof(), totalCartons: total });
-      const du = (c) => Math.round(fromCanonLength(c, session.lengthUnit));
+      const ch = heightChart(rep, pal, { maxTotalH, allowOverhang: overhang, roofH: tallestRoof(), totalCartons: total, paddingIn: Math.max(0, Number(q('.ap-pad').value) || 0) });
+      if (!ch.perLayer) { chart.textContent = 'This carton size cannot fit the selected deck.'; return; }
+      const du = (c) => Number(fromCanonLength(c, session.lengthUnit).toFixed(4));
       chart.innerHTML = `<div class="ap-chart-head">${ch.perLayer}/layer · <b>${total}</b> carton${total === 1 ? '' : 's'} to spread</div>`
-        + '<table class="ap-chart-t"><tr><th>Pallets used</th><th>Height each</th><th>Fits trailer</th></tr>'
+        + '<table class="ap-chart-t"><tr><th>Pallets used</th><th>Height each</th><th>Within height limits</th></tr>'
         + ch.rows.map(r => `<tr><td>${r.n}</td><td>${du(r.height)} ${session.lengthUnit}</td><td class="${r.fits ? 'ap-ok' : 'ap-no'}">${r.fits ? '✓' : '✗ too tall'}</td></tr>`).join('')
         + '</table>';
     };
@@ -148,15 +153,17 @@ export function mountAutopackDialog(root) {
     }
     root.querySelectorAll('.ap-gchk, .ap-pallet').forEach(el => el.addEventListener('change', refreshChart));
     q('.ap-maxh').addEventListener('input', refreshChart);
+    q('.ap-pad').addEventListener('input', refreshChart);
     q('.ap-cancel').addEventListener('click', close);
     q('.ap-back').addEventListener('mousedown', (e) => { if (e.target.classList.contains('ap-back')) close(); });
     q('.ap-run')?.addEventListener('click', () => {
       const selected = new Set([...root.querySelectorAll('.ap-gchk:checked')].map(c => c.dataset.id || null));
-      const res = packPalletize({
+      if (!q('.ap-card').reportValidity() || maxTotalCanon() <= 0) return;
+      withAction({ label: 'Auto-pack pallets', category: 'placement' }, () => packPalletize({
         selected, palletType: q('.ap-pallet').value, maxTotalH: maxTotalCanon(),
         allowOverhang: overhangSetting(), autoAdd: q('.ap-autoadd').checked,
         paddingIn: Math.max(0, Number(q('.ap-pad').value) || 0),
-      });
+      }));
       close();
     });
     refreshChart();
@@ -166,9 +173,10 @@ export function mountAutopackDialog(root) {
   function openTrailer(opts = {}) {
     const groups = anyGroupsInStaging();
     const trailers = containersForWorkspace('trailer');
-    const eqOpts = equipmentList().map(e => `<option value="${e.id}">${esc(e.label)}</option>`).join('');
+    const mixed = builtPalletBlocks().some(b => b.memberGroups.length > 1);
     root.innerHTML = `<div class="ap-back"><form class="ap-card ap-card-wide">
       <h3 class="ap-title">Auto-pack into trailers</h3>
+      ${mixed ? '<p>Mixed pallets count under each shipment. Select all their groups to load them together.</p>' : ''}
       ${trailers.length ? '' : '<p class="ap-empty">No trailers yet — pick <b>All + auto-add</b> below to build the fleet automatically.</p>'}
       <div class="ap-cols"><div class="ap-main">
         <div class="ap-sec"><div class="ap-lbl">Target</div>
@@ -214,7 +222,7 @@ export function mountAutopackDialog(root) {
         </div>
         <div class="ap-sec ap-opts"><div class="ap-lbl">Constraints</div>
           <label class="ap-opt" title="Starts from the plan's No crush rule (Placement rules); change it here for this run only."><input type="checkbox" class="ap-nocrush"${state.stacking?.noCrush !== false ? ' checked' : ''}> No crush (never stack heavier on lighter)</label>
-          <label class="ap-opt"><input type="checkbox" class="ap-loose"> Pack loose cartons (un-palletized)</label>
+          <label class="ap-opt"><input type="checkbox" class="ap-loose"${state.looseLoadPolicy === 'block' ? ' disabled' : ''}> Pack loose cartons ${state.looseLoadPolicy === 'block' ? '(blocked by placement rules)' : '(un-palletized)'}</label>
           <label class="ap-opt ap-warn"><input type="checkbox" class="ap-override"> Override weight cap — pack past the limit</label>
           <label class="ap-opt">Pallet margin <input type="number" class="ap-pad" value="0" min="0" step="1" style="width:52px"> in <span class="ap-hint">(gap between pieces; stays flush to walls)</span></label>
         </div>
@@ -237,6 +245,7 @@ export function mountAutopackDialog(root) {
     };
 
     // Render the caps list for the trailers currently in scope (target mode decides which).
+    const caps = new Map();
     const renderTrailers = () => {
       const mode = root.querySelector('input[name="ap-target"]:checked')?.value || 'active';
       const inScope = mode === 'active'
@@ -244,8 +253,8 @@ export function mountAutopackDialog(root) {
         : trailers;
       q('.ap-trailers').innerHTML = inScope.map(t => `<div class="ap-tr" data-id="${esc(t.id)}">
         <span class="ap-tr-name">${esc(t.label)}</span>
-        <input type="range" class="ap-cap" data-id="${esc(t.id)}" min="10" max="100" step="5" value="100">
-        <span class="ap-cap-v" data-id="${esc(t.id)}">Auto</span></div>`).join('') || '<span class="ap-hint">No trailer in scope — auto-add will build them.</span>';
+        <input type="range" class="ap-cap" data-id="${esc(t.id)}" min="10" max="100" step="5" value="${caps.get(t.id) ?? 100}">
+        <span class="ap-cap-v" data-id="${esc(t.id)}">${caps.get(t.id) < 100 ? caps.get(t.id) + '%' : 'Auto'}</span></div>`).join('') || '<span class="ap-hint">No trailer in scope — auto-add will build them.</span>';
       bindPreview();
       updateRun();
     };
@@ -253,10 +262,10 @@ export function mountAutopackDialog(root) {
     // Collect the current dialog inputs into pure calc inputs (items + containers + opts).
     const gather = (make) => {
       const selected = new Set([...root.querySelectorAll('.ap-gchk:checked')].map(c => c.dataset.id || null));
-      const includeLoose = q('.ap-loose').checked;
+      const includeLoose = state.looseLoadPolicy !== 'block' && q('.ap-loose').checked;
       const loose = stagingItems().filter(i => selected.has(i.groupId || null) && (includeLoose || i.kind !== 'carton'));
       // Built pallets pack as whole units alongside the loose cargo.
-      const palletItems = builtPalletBlocks().filter(b => selected.has(b.groupId || null));
+      const palletItems = builtPalletBlocks().filter(b => b.memberGroups.every(id => selected.has(id)));
       const items = [...loose, ...palletItems];
       const mode = root.querySelector('input[name="ap-target"]:checked')?.value || 'active';
       const scope = mode === 'active' ? trailers.filter(t => t.id === state.activeTruckId) : trailers;
@@ -276,7 +285,7 @@ export function mountAutopackDialog(root) {
           paddingIn: Math.max(0, Number(q('.ap-pad').value) || 0),
           cogLeewayIn: Math.max(0, Number(q('.ap-cog').value) || 0),
         },
-        autoAdd: (mode === 'add' && make) ? { make, max: 20 } : null,
+        autoAdd: (mode === 'add' && make) ? { make, max: 20, cycle: make.cycle } : null,
       };
       return { items, containers, opts };
     };
@@ -287,14 +296,14 @@ export function mountAutopackDialog(root) {
       let types = [...root.querySelectorAll('.ap-addtype-chk:checked')].map((c) => c.value);
       if (!types.length) { const first = root.querySelector('.ap-addtype-chk'); types = first ? [first.value] : []; }
       let i = 0;
-      return () => truckFromEquipment(types[i++ % types.length]);
+      return Object.assign(() => truckFromEquipment(types[i++ % types.length]), { cycle: types.length });
     };
 
     // The preview IS the result: Run applies the pack the preview computed for these exact inputs, rather
     // than searching again — so what the operator read is what lands, and the search is paid for once.
     let lastRun = null; // { key, res }
     let lastSplit = null; // { key, gain } — what splitting groups would add, for the same inputs
-    const runKey = (items, containers, opts) => JSON.stringify({ i: items.map((x) => x.id), c: containers.map((c) => [c.truck.id, c.capFrac, c.existing.length]),
+    const runKey = (items, containers, opts) => JSON.stringify({ i: items, c: containers,
       o: { ...opts, autoAdd: !!opts.autoAdd, onStep: undefined }, a: [...root.querySelectorAll('.ap-addtype-chk:checked')].map((c) => c.value) });
     const packFor = (items, containers, opts) => {
       const key = runKey(items, containers, opts);
@@ -312,7 +321,7 @@ export function mountAutopackDialog(root) {
       // Splitting a consignment can matter for customs, appointments and delivery paperwork; only the
       // operator knows whether it does (core/pack/multi.js splitWouldPlace).
       const splitKey = lastRun.key + '|split';
-      if (lastSplit?.key !== splitKey) lastSplit = { key: splitKey, gain: res.leftovers.length ? splitWouldPlace(items, containers, opts, res) : null };
+      if (lastSplit?.key !== splitKey) lastSplit = { key: splitKey, gain: res.leftovers.length ? splitWouldPlace(items, containers, gather(makeFactory()).opts, res) : null };
       const gain = lastSplit.gain;
       const splitHtml = gain ? `<div class="ap-split" role="status"><div class="ap-split-msg">${esc(describeSplitGain(res.placements.length, gain))}</div>`
         + `<div class="ap-split-sub">Keep groups whole is what's leaving it behind. Splitting can matter for customs, appointments or delivery paperwork — your call.</div>`
@@ -348,14 +357,15 @@ export function mountAutopackDialog(root) {
     function bindPreview() {
       // caps live-update their label + the CBM preview
       for (const r of root.querySelectorAll('.ap-cap')) r.addEventListener('input', () => {
-        const v = Number(r.value); root.querySelector(`.ap-cap-v[data-id="${r.dataset.id}"]`).textContent = v >= 100 ? 'Auto' : v + '%'; renderCbm();
+        const v = Number(r.value); caps.set(r.dataset.id, v); root.querySelector(`.ap-cap-v[data-id="${r.dataset.id}"]`).textContent = v >= 100 ? 'Auto' : v + '%'; renderCbm();
       });
       if (bound) { renderCbm(); return; }
       bound = true;
       root.querySelectorAll('input[name="ap-fill"], input[name="ap-cohesion"], input[name="ap-strategy"], input[name="ap-size"], .ap-gchk, .ap-loose, .ap-nocrush, .ap-override, .ap-pad, .ap-cog, .ap-addtype-chk')
         .forEach(el => el.addEventListener('change', renderCbm));
       // Typed numbers re-pack once typing pauses, not on every keystroke — each re-pack is a real search.
-      let typing = null; const soon = () => { clearTimeout(typing); typing = setTimeout(renderCbm, 250); };
+      const preview = q('.ap-cbm');
+      let typing = null; const soon = () => { clearTimeout(typing); typing = setTimeout(() => { if (q('.ap-cbm') && q('.ap-cbm') === preview) renderCbm(); }, 250); };
       q('.ap-pad').addEventListener('input', soon); q('.ap-cog').addEventListener('input', soon);
       renderCbm(); // first paint
     }
@@ -366,6 +376,7 @@ export function mountAutopackDialog(root) {
     q('.ap-run')?.addEventListener('click', async () => {
       const { items, containers, opts } = gather(makeFactory());
       if (!items.length || (!containers.length && !opts.autoAdd)) { close(); return; }
+      const previewed = lastRun?.key === runKey(items, containers, opts) ? lastRun.res : null;
       close(); // drop the dialog first so the busy overlay reads clean
       // Heavy task: show the progress overlay (the step log is the crash breadcrumb) and guard it so
       // any failure writes a diagnostic dump instead of a blank screen.
@@ -374,11 +385,12 @@ export function mountAutopackDialog(root) {
         progress.step(`Packing ${items.length} piece${items.length === 1 ? '' : 's'} across ${containers.length} trailer${containers.length === 1 ? '' : 's'}…`, 0.05);
         await tick(); // let the overlay paint before the heavy synchronous packing runs
         opts.onStep = (msg, frac) => progress.step(msg, 0.05 + (frac || 0) * 0.85); // per-container breadcrumbs
-        const res = packFor(items, containers, opts); // the previewed pack when the inputs are unchanged
+        const res = previewed || proposeMultiPacking(items, containers, opts);
         progress.step(`Placing ${res.placements.length} piece${res.placements.length === 1 ? '' : 's'}…`, 0.92);
         await tick();
         // Apply as ONE undo entry AND one history entry (stamped 'Auto-pack'): add any auto-created
         // trailers (relabel them), then place everything. The whole burst is a contiguous sync block.
+        let failed = 0;
         withAction({ label: 'Auto-pack', category: 'placement' }, () => {
           for (const spec of res.stats.newContainers) { spec.label = nextNumberedLabel(spec.label.replace(/\s+\d+$/, '')); addTruck(spec); }
           // A placement whose itemId is a pallet CONTAINER (a truck id) is a built pallet → load the real
@@ -388,14 +400,16 @@ export function mountAutopackDialog(root) {
             // envelope corner and p.rot the yaw the packer chose — both are exactly what
             // loadPalletIntoTrailer takes, so the loaded unit lands on the packed spot rather than
             // offset by the overhang and forced back to catalog orientation.
-            if (state.trucks.has(p.itemId)) loadPalletIntoTrailer(p.itemId, p.truckId, { x: p.x, y: p.y }, p.rot);
+            if (state.trucks.has(p.itemId)) {
+              if (!loadPalletIntoTrailer(p.itemId, p.truckId, { x: p.x, y: p.y }, p.rot).ok) failed++;
+            }
             else place(p);
           }
           const first = res.stats.perContainer.find(c => c.pieces > 0);
           if (first) setActiveTruck(first.id);
         });
-        const leftover = res.leftovers.length;
-        progress.step(`Done — ${res.placements.length} placed${leftover ? `, ${leftover} won't fit` : ''}`, 1);
+        const leftover = res.leftovers.length + failed;
+        progress.step(`Done — ${res.placements.length - failed} placed${leftover ? `, ${leftover} won't fit` : ''}`, 1);
         await tick();
         progress.end();
       });
@@ -416,28 +430,35 @@ export function mountAutopackDialog(root) {
 }
 
 const toCanon = (v) => toCanonLength(v, session.lengthUnit);
-const tallestRoof = () => Math.max(110, ...containersForWorkspace('trailer').map(t => t.h || 0));
+const tallestRoof = () => {
+  const roofs = containersForWorkspace('trailer').map(t => t.kind === 'flatbed' ? Infinity : t.h);
+  return roofs.length ? Math.max(...roofs) : Infinity;
+};
+function emptyActivePallet(type) {
+  const t = state.trucks.get(state.activeTruckId);
+  return t?.kind === 'pallet' && t.palletType === type && !manifestForTruck(t.id).length ? t : null;
+}
 
 /** Stack selected carton groups onto pallets (flat-top), auto-adding pallets when asked. */
-function packPalletize({ selected, palletType, maxTotalH, allowOverhang, autoAdd, paddingIn = 0 }) {
+export function packPalletize({ selected, palletType, maxTotalH, allowOverhang, autoAdd, paddingIn = 0 }) {
   const cartons = stagingItems().filter(i => i.kind === 'carton' && selected.has(i.groupId || null));
   if (!cartons.length) return { palletsMade: 0 };
   // reuse the active pallet as the first target if it's an empty pallet of the right type
-  const active = state.activeTruckId ? state.trucks.get(state.activeTruckId) : null;
-  let firstTarget = (active && active.kind === 'pallet' && manifestForTruck(active.id).length === 0) ? active : null;
+  let firstTarget = emptyActivePallet(palletType);
   let made = 0;
   for (const sizeGroup of groupBySize(cartons)) {
     let remaining = [...sizeGroup];
     while (remaining.length) {
       const pal = firstTarget || palletContainerFromType(palletType);
-      if (!firstTarget) { pal.label = nextNumberedLabel(pal.label); addTruck(pal); } firstTarget = null;
-      const { placements, leftovers } = stackCartonsFlat(remaining, pal, { maxTotalH, allowOverhang, paddingIn });
-      if (!placements.length) { if (pal !== active) removeTruck(pal.id); break; } // carton bigger than deck
-      for (const p of placements) place(createPlacement({ itemId: p.id, truckId: pal.id, x: p.x, y: p.y, z: p.z, rot: p.rot }));
+      const { placements, leftovers } = stackCartonsFlat(remaining, pal, { maxTotalH, allowOverhang, paddingIn, stacking: state.stacking });
+      if (!placements.length) break;
+      if (!firstTarget) { pal.label = nextNumberedLabel(pal.label); addTruck(pal); }
+      firstTarget = null;
+      placeMany(placements.map(p => createPlacement({ itemId: p.id, truckId: pal.id, x: p.x, y: p.y, z: p.z, rot: p.rot })));
       setActiveTruck(pal.id); made++;
       const left = new Set(leftovers);
       remaining = remaining.filter(c => left.has(c.id));
-      if (!autoAdd) break;
+      if (!autoAdd) return { palletsMade: made };
     }
   }
   return { palletsMade: made };

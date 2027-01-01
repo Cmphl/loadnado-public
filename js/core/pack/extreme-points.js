@@ -128,6 +128,14 @@ function feasible(box, item, placed, container, supportRatio, preventCrush, tipG
   if (box.z + box.h > container.h + EPS) return false;
   // no overlap with anything already placed
   for (const p of placed) if (overlap3D(box, p)) return false;
+  // Padding reserves horizontal clearance only. It carries no weight and
+  // cannot bridge a gap, increase the tipping lever, or count as a layer.
+  if (box.z <= EPS) return true;
+  if (container.pad) {
+    const actual = b => ({ ...b, w: b.w - container.pad, d: b.d - container.pad });
+    box = actual(box);
+    placed = placed.map(actual);
+  }
   // weight cap for the WHOLE supporting column, not just the direct base: any placed piece
   // below-and-overlapping this footprint carries the new weight (matches the manual editor's
   // conservative loadRestingOn). Ensures a maxWeightOnTop is never exceeded through a middle piece.
@@ -143,8 +151,7 @@ function feasible(box, item, placed, container, supportRatio, preventCrush, tipG
   // pieces, so a box bridging two side-by-side bases read as layer 3 and a "2 high" box was refused.
   const columnBelow = placed.filter((p) => footprintsOverlap(box2d(box), box2d(p)) && p.z + p.h <= box.z + EPS);
   if (whyOverLayers(item, columnBelow)) return false;
-  // support: floor is always supported; z>0 must rest FULLY on load-bearing tops
-  if (box.z <= EPS) return true;
+
   const bases = placed.filter((p) => near(p.z + p.h, box.z) && footprintsOverlap(box2d(box), box2d(p)));
   if (!bases.length) return false; // freight cannot float against a side
   let carried = 0;
@@ -154,16 +161,16 @@ function feasible(box, item, placed, container, supportRatio, preventCrush, tipG
     if (whyCantStack(base.item, item, loadOn(base, placed), { noCrush: preventCrush })) return false;
     carried += overlapArea(box, base);
   }
-  if (carried + EPS < box.w * box.d * supportRatio) return false; // FULL support for v1 (ratio 1.0)
+  if (carried + EPS < box.w * box.d * supportRatio) return false;
   // HEIGHT-AWARE TIP — the plan's Height-aware rule (stacking.tipG), the same test hand placement and
   // the plan's exception scan use (core/stacking.js whyUnstableAll). Full support was never enough on
   // its own: a 25"-wide, 57"-tall crate resting squarely on another is fully supported and still too
   // tall for its footprint, so auto-pack built stacks a hand drop refused and the plan then flagged
   // SUP the moment they were applied. The support region is the bases' tops under this box.
-  if (tipG > 0) {
+  if (tipG > 0 || supportRatio < 1) {
     const asRow = (b) => ({ item: { l: b.w, w: b.d, h: b.h }, placement: { x: b.x, y: b.y, z: b.z, rot: 0 } });
     const s = supportAt({ l: box.w, w: box.d, h: box.h }, 0, box.x, box.y, box.z, bases.map(asRow));
-    if (whyUnstableAll(s, box.h, { minSupport: 0, tipG }).some((r) => r.code === 'tip')) return false;
+    if (whyUnstableAll(s, box.h, { minSupport: supportRatio, tipG }).length) return false;
   }
   return true;
 }
@@ -244,7 +251,7 @@ function mergeEPs(list, extra, cmp = EP_ORDER.floor) {
  */
 export function proposePacking(items, truck, opts = {}) {
   const rotate = opts.rotate !== false;
-  const supportRatio = opts.supportRatio ?? 1.0;
+  const supportRatio = opts.supportRatio ?? opts.stacking?.minSupport ?? 1.0;
   const preventCrush = !!opts.preventCrush;
   // The plan's Height-aware rule (state.stacking.tipG; 0 = off). Callers pass `stacking`; one that
   // passes none gets the app's default, so no caller can produce a stack the plan would flag.
@@ -253,18 +260,18 @@ export function proposePacking(items, truck, opts = {}) {
   if (!truck || !items?.length) return { placements: [], leftovers: (items || []).map((i) => i.id), stats: { floorPct: 0, cubePct: 0, grossUsed: 0, cbm: 0 } };
 
   // Pallet margin (item 1): a between-pieces gap for forklift separation. Implemented by packing
-  // PADDED footprints (w+2·pad, d+2·pad) in a container GROWN by 2·pad, then placing the TRUE
+  // PADDED footprints (w+pad, d+pad) in a container GROWN by pad, then placing the TRUE
   // footprint at the same origin — edge pieces land flush to the real walls (locked: no wall
-  // inflation) while neighbours end up 2·pad apart. z/height/stacking are unaffected (x/y only).
+  // inflation) while neighbours end up pad apart. z/height/stacking are unaffected (x/y only).
   const pad = Math.max(0, opts.paddingIn || 0);
-  const fp = (item, rot) => { const f = footprint(item, rot); return pad ? { w: f.w + 2 * pad, d: f.d + 2 * pad, h: f.h } : f; };
+  const fp = (item, rot) => { const f = footprint(item, rot); return pad ? { w: f.w + pad, d: f.d + pad, h: f.h } : f; };
 
-  // Usable envelope after keep-out margins (grown by 2·pad for the padding trick); pack in a local
+  // Usable envelope after keep-out margins (grown by pad for the padding trick); pack in a local
   // frame with origin at that corner, then translate placements back by the margin offset.
   const m = truck.margins || { nose: 0, tail: 0, side: 0 };
   // Flatbed is open-top: no roof to pack under (height is unlimited; DOT height is a warning, not a
   // hard cap). Every other equipment packs under its interior height.
-  const container = { l: truck.l - m.nose - m.tail + 2 * pad, w: truck.w - m.side * 2 + 2 * pad, h: truck.kind === 'flatbed' ? 100000 : truck.h };
+  const container = { pad, l: truck.l - m.nose - m.tail + pad, w: truck.w - m.side * 2 + pad, h: truck.kind === 'flatbed' ? 100000 : truck.h };
   const ox = m.nose, oy = m.side;
 
   // Placement goal (arrangement WITHIN the trailer — orthogonal to the weight-cap override below):
@@ -284,7 +291,8 @@ export function proposePacking(items, truck, opts = {}) {
   // Legacy strategy==='all' still honoured as an alias so old callers don't silently overload.
   const ignoreWeightCap = !!opts.ignoreWeightCap || strategy === 'all';
   const grossCap = ignoreWeightCap ? Infinity : (truck.limits?.gross ?? Infinity);
-  const centerX = container.l / 2; // target longitudinal CoG for 'distribute'
+  const centerX = (truck.supports?.length === 2
+    ? (truck.supports[0].x + truck.supports[1].x) / 2 : truck.l / 2) - ox + pad / 2; // target longitudinal CoG for 'distribute'
 
   // Seed the packing with cargo already on the truck (converted to the local frame) so new
   // pieces pack AROUND it. Its EPs are reconstructed via the same Algorithm 1 update rule.
@@ -292,7 +300,7 @@ export function proposePacking(items, truck, opts = {}) {
   let eps = [{ x: 0, y: 0, z: 0 }]; // empty container seeds one EP at the usable origin
   for (const { item, placement } of existing) {
     const f = fp(item, placement.rot);
-    placed.push({ x: placement.x - ox, y: placement.y - oy, z: placement.z, w: f.w, d: f.d, h: item.h, item, rot: placement.rot });
+    placed.push({ x: placement.x - ox, y: placement.y - oy, z: placement.z, w: f.w, d: f.d, h: item.h, item, unitId: placement.unitId, rot: placement.rot });
   }
   for (const box of placed) mergeEPs(eps, newExtremePoints(box, placed.filter((p) => p !== box)), epCmp);
   let running = placed.reduce((s, p) => s + p.item.weight, 0);
@@ -356,7 +364,7 @@ export function proposePacking(items, truck, opts = {}) {
       const b = { x: ep.x, y: ep.y, z: ep.z, w: f.w, d: f.d, h: item.h };
       if (!feasible(b, item, placed, container, supportRatio, preventCrush, tipG)) continue;
       const cx = b.x + b.w / 2;
-      const dev = Math.abs((sumWX + item.weight * cx) / (sumW + item.weight) - centerX);
+      const dev = sumW + item.weight > 0 ? Math.abs((sumWX + item.weight * cx) / (sumW + item.weight) - centerX) : 0;
       if (dev < bestDev - EPS || (Math.abs(dev - bestDev) <= EPS && hit && (b.z < hit.b.z - EPS || (near(b.z, hit.b.z) && b.x < hit.b.x - EPS)))) {
         bestDev = dev; hit = { ep, rot, b };
       }
@@ -402,11 +410,11 @@ export function proposePacking(items, truck, opts = {}) {
       const cohesive = bestBraceSpot(item);
       if (cohesive) {
         const cx = cohesive.b.x + cohesive.b.w / 2;
-        const dev = Math.abs((sumWX + item.weight * cx) / (sumW + item.weight) - centerX);
+        const dev = sumW + item.weight > 0 ? Math.abs((sumWX + item.weight * cx) / (sumW + item.weight) - centerX) : 0;
         if (dev <= cogLeeway + EPS) hit = cohesive;
       }
       if (!hit) hit = bestBalanceSpot(item);
-    } else if (opts.clusterByGroup) {
+    } else if (opts.clusterByGroup && strategy !== 'nose') {
       hit = bestBraceSpot(item); // B: brace / flat-top / tail scoring
     } else {
       hit = bestFirstFit(item); // EP-FFD in the strategy's EP order

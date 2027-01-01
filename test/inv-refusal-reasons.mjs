@@ -3,8 +3,8 @@
 // The explanation layer (core/placement-check.js) made every placement rule return its own refusal
 // instead of `false`, and moved the per-piece check out of render/canvas2d.js (single piece) and
 // core/group-place.js (group member) into one checkPiece. That is a rewrite of the path behind every
-// placement, so the guarantee is checked against the OLD logic itself, frozen below verbatim: the old
-// canStack / fits / passesStability, the old computeDrop decision, and the old group loop. Over
+// placement, so the guarantee is checked against the independent reference logic below: the old
+// canStack / fits / passesStability, the old computeDrop decision, and the group loop with pallet deck rules. Over
 // thousands of seeded random scenes, old and new must agree on `valid` and on `unstable` (the amber
 // ghost). A fuzz that never reached a branch would agree vacuously, so coverage of every refusal path
 // is asserted too.
@@ -86,11 +86,17 @@ function OLD_loadOn(base, world) {
   for (const r of world) { if (r === base) continue; if (r.placement.z >= top - 1e-6 && footprintsOverlap(bb, boxOf(r))) w += r.item.weight; }
   return w;
 }
-function OLD_groupOk(rows, world, truck, stacking) {
+function referenceGroupOk(rows, world, truck, stacking) {
   for (const r of rows) {
     const f = footprint(r.item, r.rot);
     const box = { x: r.x, y: r.y, z: r.z, w: f.w, d: f.d };
     const occ = world.filter((o) => o.placement.itemId !== r.itemId && zRangesOverlap(r.z, r.item.h, o.placement.z, o.item.h)).map(boxOf);
+    // Pallets now use the independent single-carton deck oracle above.
+    if (truck.kind === 'pallet') {
+      const under = world.filter(o => o.placement.itemId !== r.itemId);
+      if (!OLD_drop({ ...r, truck, stacking, rows: under, loadOn: b => OLD_loadOn(b, under) }).valid) return false;
+      continue;
+    }
     if (!OLD_fits(truck, box, occ)) return false;
     if (truck.kind !== 'flatbed' && r.z + r.item.h > truck.h + 1e-6) return false;
     if (r.z > 1e-6) {
@@ -175,14 +181,14 @@ for (let i = 0; i < gN; i++) {
     || (!res.ok && res.failures.length !== 1)) { gCollectBad = gCollectBad || { res: res.why, all: all.why, n: all.failures.length }; }
   if (all.failures.length > 1) gMulti++;
   const world = [...s.rows, ...res.rows.map((r) => ({ item: r.item, placement: { itemId: r.itemId, x: r.x, y: r.y, z: r.z, rot: r.rot } }))];
-  const old = OLD_groupOk(res.rows, world, s.truck, s.stacking);
+  const old = referenceGroupOk(res.rows, world, s.truck, s.stacking);
   if (old === res.ok) gAgree++; else if (!gMismatch) gMismatch = { old, new: res.ok, why: res.why };
   if (res.ok) gOk++;
   if (!res.ok && !(res.refusals?.length && res.why === res.refusals[0].code && res.failed)) { ok(false, 'a refused group names its reason and its member'); break; }
 }
 ok(!gCollectBad, `collecting every failure leaves the verdict and the first failure alone${gCollectBad ? ' — ' + JSON.stringify(gCollectBad) : ''}`);
 ok(gMulti > 50, `and the fuzz reaches groups with more than one failing member (${gMulti})`);
-ok(gAgree === gN, `group verdicts agree with the old loop in all ${gN} scenes (${gAgree})${gMismatch ? ' — ' + JSON.stringify(gMismatch) : ''}`);
+ok(gAgree === gN, `group verdicts agree with the reference loop in all ${gN} scenes (${gAgree})${gMismatch ? ' — ' + JSON.stringify(gMismatch) : ''}`);
 ok(gOk > 200 && gOk < gN - 200, `the group fuzz reaches both outcomes (${gOk} ok)`);
 
 // ─── 3. the yes/no forms are the old ones ───────────────────────────────────────────────────────

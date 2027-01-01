@@ -73,7 +73,7 @@ function lowerTopUnder(box, z, rows, bases) {
   let low = null;
   for (const r of rows) {
     const top = r.placement.z + r.item.h;
-    if (top >= z - 0.5) continue;
+    if (top >= z - EPS) continue;
     const rb = boxOf(r);
     const x0 = Math.max(box.x, rb.x), x1 = Math.min(box.x + box.w, rb.x + rb.w);
     const y0 = Math.max(box.y, rb.y), y1 = Math.min(box.y + box.d, rb.y + rb.d);
@@ -134,7 +134,7 @@ export function checkPiece({ truck, item, rot = 0, x, y, z, rows = [], stacking,
     }
     // Respect stack limits (an option): the pieces under this footprint form its column.
     if (stacking?.stackLimits) {
-      const column = rows.filter((r) => r.placement.z + r.item.h <= z + 0.5 && footprintsOverlap(box, boxOf(r)))
+      const column = rows.filter((r) => r.placement.z + r.item.h <= z + EPS && footprintsOverlap(box, boxOf(r)))
         .map((r) => ({ item: r.item, z: r.placement.z, unitId: r.placement.unitId ?? null }));
       const why = whyOverLayers(item, column);
       if (why) refusals.push(why);

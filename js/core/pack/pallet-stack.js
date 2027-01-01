@@ -4,7 +4,7 @@
 // top as possible. It's the right tool for "auto-stack a group of like cartons onto pallets".
 
 import { footprint } from '../geometry.js';
-import { createPlacement } from '../model.js';
+import { checkPiece, deckSupportFrac, PALLET_DECK_MIN } from '../placement-check.js';
 
 /**
  * Normalize the overhang setting to a PER-EDGE fraction of a carton's own size.
@@ -27,10 +27,10 @@ function overhangFraction(overhang) {
  *  residual overhang is symmetric), then filled with whole cartons.
  *  At f=0.25 this is exactly Math.round(span/size) — floor(span/size + 0.5) — which is what the
  *  old boolean did, so "Allow overhang" checked with the default 25% behaves as it always has. */
-function tileCount(span, size, overhang) {
+function tileCount(span, size, overhang, pad) {
   if (size <= 0) return 0;
   const f = overhangFraction(overhang);
-  return Math.max(0, Math.floor((span + 2 * f * size) / size));
+  return Math.max(0, Math.floor((span + pad + 2 * f * size) / (size + pad)));
 }
 
 /**
@@ -45,10 +45,19 @@ export function planLayer(carton, deckL, deckW, maxCargoH, allowOverhang, pad = 
     const f = footprint(carton, rot);
     // Between-carton margin (item 1): n cartons need n·size + (n−1)·pad, i.e. tile pitch = size+pad
     // with one pad credited back (no trailing gap). Cartons stay flush to the block edges.
-    const cols = tileCount(deckL + pad, f.w + pad, allowOverhang);
-    const rows = tileCount(deckW + pad, f.d + pad, allowOverhang);
-    opts.push({ cols, rows, perLayer: cols * rows, rot, cartonH: carton.h });
+    const nx = tileCount(deckL, f.w, allowOverhang, pad);
+    const ny = tileCount(deckW, f.d, allowOverhang, pad);
+    // The outer corner has the least deck contact. Removing one pitch
+    // eliminates all overhang on that axis even at the maximum allowance.
+    for (const cols of [nx, nx - 1]) for (const rows of [ny, ny - 1]) {
+      if (cols < 1 || rows < 1) continue;
+      const x = (deckL - cols * f.w - (cols - 1) * pad) / 2;
+      const y = (deckW - rows * f.d - (rows - 1) * pad) / 2;
+      if (deckSupportFrac(x, y, f, deckL, deckW) < PALLET_DECK_MIN) continue;
+      opts.push({ cols, rows, perLayer: cols * rows, rot, cartonH: carton.h });
+    }
   }
+  opts.push({ cols: 0, rows: 0, perLayer: 0, rot: 0, cartonH: carton.h });
   const best = opts.reduce((a, b) => (b.perLayer > a.perLayer ? b : a));
   best.layers = Math.max(0, Math.floor((maxCargoH + 1e-6) / carton.h));
   best.perLayer = best.cols * best.rows;
@@ -63,10 +72,10 @@ export function planLayer(carton, deckL, deckW, maxCargoH, allowOverhang, pad = 
  * @param {object} pallet  container with l,w,deck
  * @param {number} maxTotalH  max pallet height (deck + cargo); cargo gets maxTotalH - deck
  */
-export function stackCartonsFlat(cartons, pallet, { maxTotalH = 72, allowOverhang = false, paddingIn = 0 } = {}) {
+export function stackCartonsFlat(cartons, pallet, { maxTotalH = 72, allowOverhang = false, paddingIn = 0, stacking = {} } = {}) {
   if (!cartons?.length) return { placements: [], leftovers: [] };
   const deck = pallet.deck || 0;
-  const maxCargoH = Math.max(0, maxTotalH - deck);
+  const maxCargoH = Math.max(0, Math.min(pallet.h ?? Infinity, maxTotalH - deck));
   const carton = cartons[0]; // representative size
   const pad = Math.max(0, paddingIn);
   const plan = planLayer(carton, pallet.l, pallet.w, maxCargoH, allowOverhang, pad);
@@ -77,20 +86,37 @@ export function stackCartonsFlat(cartons, pallet, { maxTotalH = 72, allowOverhan
   const blockW = plan.cols * f.w + (plan.cols - 1) * pad;  // block extent (no trailing gap)
   const blockD = plan.rows * f.d + (plan.rows - 1) * pad;
   const ox = (pallet.l - blockW) / 2, oy = (pallet.w - blockD) / 2; // centre the block → even overhang
-  const cap = plan.perLayer * plan.layers;
-  const placements = [];
-  let i = 0;
-  outer:
-  for (let layer = 0; layer < plan.layers; layer++) {
-    for (let r = 0; r < plan.rows; r++) {
-      for (let c = 0; c < plan.cols; c++) {
-        if (i >= cartons.length) break outer;
-        placements.push({ id: cartons[i].id, x: ox + c * stepW, y: oy + r * stepD, z: layer * carton.h, rot: plan.rot });
-        i++;
-      }
+  // Each grid cell is an independent vertical column. Validate actual cartons
+  // (equal dimensions need not mean equal ratings) before adding the next level.
+  const placements = [], columns = new Map();
+  const pending = cartons.slice().sort((a,b) => b.weight - a.weight);
+  const leftovers = [];
+  let gross = 0;
+  const rules = { noCrush: true, ...stacking, stackLimits: true };
+  for (const item of pending) {
+    if (gross + item.weight > (pallet.limits?.gross ?? Infinity)) { leftovers.push(item.id); continue; }
+    let placed = false;
+    for (let j = 0; j < Math.min(columns.size + 1, plan.perLayer); j++) {
+      // Round-robin gives a flat layer before any higher stack.
+      const cell = (placements.length + j) % plan.perLayer;
+      const rows = columns.get(cell) || [];
+      if (rows.length >= plan.layers) continue;
+      const x = ox + (cell % plan.cols) * stepW, y = oy + Math.floor(cell / plan.cols) * stepD;
+      const z = rows.length * carton.h;
+      if (!checkPiece({ truck: pallet, item, x, y, z, rot: plan.rot, rows, stacking: rules, palletRules: true }).valid) continue;
+      if (rows.some(r => r.item.maxWeightOnTop != null && r.above + item.weight > r.item.maxWeightOnTop)) continue;
+      const placement = { id: item.id, x, y, z, rot: plan.rot };
+      for (const row of rows) row.above += item.weight;
+      rows.push({ item, placement, above: 0 });
+      columns.set(cell, rows);
+      placements.push(placement);
+      gross += item.weight;
+      placed = true;
+      break;
     }
+    if (!placed) leftovers.push(item.id);
   }
-  return { placements, leftovers: cartons.slice(cap).map(c => c.id), plan };
+  return { placements, leftovers, plan };
 }
 
 /** Group cartons by footprint signature so each group tiles evenly on its own. */
@@ -110,17 +136,17 @@ export function groupBySize(cartons) {
  * vertically. Height per pallet is quantised to whole layers: deck + ceil(perPallet/perLayer)·cartonH.
  * @returns {{perLayer, cartonH, deck, totalCartons, rows: Array<{n, perPallet, layers, height, fits}>}}
  */
-export function heightChart(carton, pallet, { maxTotalH = 72, allowOverhang = false, roofH = 110, upTo = 6, totalCartons = 0 } = {}) {
+export function heightChart(carton, pallet, { maxTotalH = 72, allowOverhang = false, roofH = 110, upTo = 6, totalCartons = 0, paddingIn = 0 } = {}) {
   const deck = pallet.deck || 0;
   // perLayer is a pure footprint fit; the height cap only bounds layers, which we recompute per split.
-  const plan = planLayer(carton, pallet.l, pallet.w, Math.max(0, maxTotalH - deck), allowOverhang);
+  const plan = planLayer(carton, pallet.l, pallet.w, Math.max(0, Math.min(pallet.h ?? Infinity, maxTotalH - deck)), allowOverhang, paddingIn);
   const perLayer = plan.perLayer || 0;
   const rows = [];
   for (let n = 1; n <= upTo; n++) {
     const perPallet = Math.ceil(totalCartons / n);         // tallest pallet carries the ceil share
     const layers = perLayer ? Math.ceil(perPallet / perLayer) : 0;
     const height = deck + layers * carton.h;
-    rows.push({ n, perPallet, layers, height, fits: height <= roofH + 1e-6 });
+    rows.push({ n, perPallet, layers, height, fits: perLayer > 0 && layers <= plan.layers && height <= roofH + 1e-6 });
   }
   return { perLayer, cartonH: carton.h, deck, totalCartons, rows };
 }

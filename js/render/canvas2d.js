@@ -805,7 +805,7 @@ export function mountCanvas2D(canvas, { getTruckId, getGridStep = () => 1, getSn
       // leeway it ejects (falls back to staging on drop). Clamped on the mover's BOUNDING BOX, so
       // a group is held inside by whichever member reaches the wall first — clamping the base's
       // own footprint let every other member hang straight through it.
-      if (getEdgeSlide()) {
+      if (getEdgeSlide() && !isPallet(L.t)) {
         const b = interiorBounds(L.t);
         const bb = moverBounds(moverRects(item, drag.rot, gx, gy, drag.stack));
         gx += Math.min(Math.max(bb.x, b.xMin), b.xMax - bb.w) - bb.x;
@@ -1087,7 +1087,7 @@ export function mountCanvas2D(canvas, { getTruckId, getGridStep = () => 1, getSn
     if (!snappedSlot) {
       const s = floorSnaps(L, moverRects(item, spec.rot, rgx, rgy, null), guideLines, { x: rgx, y: rgy });
       gx = rgx + s.dx; gy = rgy + s.dy; alignHit = s.alignHit;
-      if (!isPallet(L.t)) { // trailers clamp inside the walls (pallets allow overhang, judged by computeDrop)
+      if (getEdgeSlide() && !isPallet(L.t)) { // trailers clamp inside the walls (pallets allow overhang, judged by computeDrop)
         const b = interiorBounds(L.t);
         gx = Math.min(Math.max(gx, b.xMin), b.xMax - f.w);
         gy = Math.min(Math.max(gy, b.yMin), b.yMax - f.d);

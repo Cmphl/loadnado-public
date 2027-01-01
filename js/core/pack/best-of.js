@@ -196,7 +196,12 @@ export function packBestOf(items, container, opts = {}) {
   // 0 or 1 item: every ordering is the same pack — skip the fan-out.
   if (!items || items.length <= 1) {
     const r = proposePacking(items, container, base);
-    return { ...r, winningConfig: { index: 0, id: 'incumbent' }, score: scorePack(items || [], container, existing, r, base), tried: 1, discarded: valid(r) ? 0 : 1 };
+    if (!valid(r)) {
+      const empty = proposePacking([], container, base);
+      empty.leftovers = items.map(i => i.id);
+      return { ...empty, winningConfig: { index: -1, id: 'none' }, score: scorePack(items, container, existing, empty, base), tried: 1, discarded: 1 };
+    }
+    return { ...r, winningConfig: { index: 0, id: 'incumbent' }, score: scorePack(items || [], container, existing, r, base), tried: 1, discarded: 0 };
   }
 
   let best = null, tried = 0, discarded = 0;

@@ -9,7 +9,7 @@
 
 import { state, manifestForTruck, resolvedLoadOrder, isPalletSlab } from './state.js';
 import { grossWeight, utilization, centerOfGravity, axleLoads, stackingSupports } from './weights.js';
-import { footprint } from './geometry.js';
+import { footprint, whyOverRoof } from './geometry.js';
 import { primaryLabel } from './labels.js';
 import { buildColumns } from './crew-report.js';
 import { collapseSteps } from './sequence.js';
@@ -307,7 +307,7 @@ export function exceptionFlags(truckId) {
         supportAt(r.item, r.placement.rot, r.placement.x, r.placement.y, r.placement.z, rows),
         r.item.h, state.stacking)) add(r.item.id, 'support');
     if (r.placement.tipped) add(r.item.id, 'tipped');
-    if (r.placement.z + r.item.h > truck.h + 0.5) add(r.item.id, 'roof');
+    if (whyOverRoof(truck, r.placement.z, r.item.h)) add(r.item.id, 'roof');
   }
   return flags;
 }
@@ -336,7 +336,7 @@ export function loadExceptions(truckId) {
       if (over > 0.5) { worst = Math.max(worst, over); }
     }
     n = idsOf('overhang').length;
-    if (n) out.push({ kind: 'overhang', n, text: `${n} piece${n === 1 ? '' : 's'} overhang the pallet deck — up to ${Math.round(worst)}`, unit: 'len' });
+    if (n) out.push({ kind: 'overhang', n, text: `${n} piece${n === 1 ? '' : 's'} overhang the pallet deck — up to ${Math.ceil(worst * 10) / 10}`, unit: 'len' });
   }
 
   // 2. Cartons riding the trailer floor with no pallet under them. Allowed (the plan-level policy
@@ -364,10 +364,10 @@ export function loadExceptions(truckId) {
     let n = 0, worst = 0;
     for (const r of rows) {
       const top = r.placement.z + r.item.h;
-      if (top > truck.h + 0.5) { worst = Math.max(worst, top - truck.h); }
+      if (whyOverRoof(truck, r.placement.z, r.item.h)) { worst = Math.max(worst, top - truck.h); }
     }
     n = idsOf('roof').length;
-    if (n) out.push({ kind: 'roof', n, text: `${n} piece${n === 1 ? '' : 's'} stand above the interior height — by up to ${Math.round(worst)}`, unit: 'len' });
+    if (n) out.push({ kind: 'roof', n, text: `${n} piece${n === 1 ? '' : 's'} stand above the interior height — by up to ${Math.ceil(worst * 10) / 10}`, unit: 'len' });
   }
   return out;
 }

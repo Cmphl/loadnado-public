@@ -7,13 +7,14 @@
 //
 // Resolution order (A.6) — stated here so the branches can't fight:
 //   1. cohesion toggle  — may a group split across containers at all? (keep-whole vs split-to-fill)
-//   2. per-container cube cap — a hard ceiling per container (weight cap ALSO always binds, in the packer)
+//   2. per-container cube cap — a hard ceiling per container (weight cap binds unless explicitly overridden)
 //   3. fill strategy    — how the pool flows within those ceilings (load-first vs distribute)
-//   4. auto-add         — only when leftovers remain after every container hit its cap
+//   4. auto-add         — only when leftovers remain after every container has been tried
 //   5. nose-first       — inherited from the packer's nose→tail EP default (free space pools at the tail)
 
 import { packBestOf } from './best-of.js';
-import { utilization } from '../weights.js';
+import { utilization, centerOfGravity, lengthProfile } from '../weights.js';
+import { footprint } from '../geometry.js';
 
 const EPSV = 1e-6;
 const cubeOf = (it) => it.l * it.w * it.h;
@@ -23,7 +24,7 @@ const cubeOf = (it) => it.l * it.w * it.h;
  * @param {Array<{truck, existing?:Array<{item,placement}>, capFrac?:number, created?:boolean}>} containers
  *        real truck specs (+ their current manifest rows) and an optional per-container cube cap (0..1).
  * @param {{fillStrategy?:'loadfirst'|'distribute', cohesion?:'whole'|'split',
- *          pack?:object, autoAdd?:{make:()=>object, max?:number}|null}} [opts]
+ *          pack?:object, autoAdd?:{make:()=>object, max?:number, cycle?:number}|null}} [opts]
  *        pack = options forwarded to proposePacking (preventCrush, strategy, ignoreWeightCap, sizeBias,
  *        paddingIn, cogLeewayIn, clusterByGroup — defaults clusterByGroup:true). autoAdd.make() is a PURE factory
  *        returning a fresh truck spec (no state mutation); such containers come back in stats.newContainers.
@@ -47,57 +48,72 @@ export function proposeMultiPacking(items, containers, opts = {}) {
   };
   const cs = (containers || []).map((c) => makeRecord(c.truck, { existing: c.existing || [], created: !!c.created, capFrac: c.capFrac }));
 
-  // Select the items to OFFER a container within a cube budget, by mode:
-  //   whole → only add a group if it fits ENTIRELY in the budget (else it waits for the next container);
-  //   split → add pieces greedily in pool order (groups still stay contiguous, split only at the edge).
-  const selectSubset = (budget, mode) => {
-    const subset = []; let cum = 0;
-    if (mode === 'whole') {
-      const groups = new Map();
-      for (const it of pool) { const k = it.groupId || ('__' + it.id); (groups.get(k) || groups.set(k, []).get(k)).push(it); }
-      for (const list of groups.values()) {
-        const gc = list.reduce((s, i) => s + cubeOf(i), 0);
-        if (cum + gc <= budget + EPSV) { subset.push(...list); cum += gc; }
-      }
-    } else {
-      for (const it of pool) { const c = cubeOf(it); if (cum + c <= budget + EPSV) { subset.push(it); cum += c; } }
-    }
-    return subset;
-  };
-
-  // Pack a container up to `budget` cube (also bounded by its own cap). Returns the count placed.
-  const packInto = (c, budget, mode = cohesion) => {
-    const room = Math.min(budget, c.capCube - c.placedCube);
-    if (room <= EPSV || !pool.length) return 0;
-    const subset = selectSubset(room, mode);
-    if (!subset.length) return 0;
-    const res = packBestOf(subset, c.truck, { existing: c.existing, ...pack });
-    c.tried += res.tried || 0;
-    const placedIds = new Set(res.placements.map((p) => p.itemId));
-    for (const p of res.placements) { const it = byId.get(p.itemId); c.placements.push(p); c.existing.push({ placement: p, item: it }); c.placedCube += cubeOf(it); }
-    pool = pool.filter((it) => !placedIds.has(it.id));
-    return res.placements.length;
-  };
-
-  // Pack a SPECIFIC set of items (a whole group, or a single piece) into container c, appending to its
-  // existing manifest. Unlike packInto, it targets exactly these items rather than selecting by budget —
-  // this is what lets the even-fill distributor hand a chosen unit to a chosen (emptiest) trailer.
+  // Never commit part of a whole shipment. Reject the entire trial so no other
+  // cargo can accidentally depend on a base removed by the cohesion check.
   const packUnitInto = (c, unit) => {
-    if (!unit.length || c.capCube - c.placedCube <= EPSV) return 0;
-    const res = packBestOf(unit, c.truck, { existing: c.existing, ...pack });
+    const room = c.capCube - c.placedCube;
+    if (!unit.length || unit.reduce((v, it) => v + cubeOf(it), 0) > room + EPSV) return 0;
+    const res = packBestOf(unit, c.truck, { ...pack, existing: c.existing });
     c.tried += res.tried || 0;
-    const placedIds = new Set(res.placements.map((p) => p.itemId));
-    for (const p of res.placements) { const it = byId.get(p.itemId); c.placements.push(p); c.existing.push({ placement: p, item: it }); c.placedCube += cubeOf(it); }
-    pool = pool.filter((it) => !placedIds.has(it.id));
-    return res.placements.length;
+    if (cohesion === 'whole' && res.placements.length !== unit.length) return 0;
+    const placedIds = new Set();
+    for (const p of res.placements) {
+      const item = byId.get(p.itemId);
+      c.placements.push(p);
+      c.existing.push({ placement: p, item });
+      c.placedCube += cubeOf(item);
+      placedIds.add(item.id);
+    }
+    pool = pool.filter(it => !placedIds.has(it.id));
+    return placedIds.size;
   };
+
+  // A built pallet may link multiple shipment groups. With strict cohesion
+  // the connected groups travel together, including any loose members.
+  const links = new Map();
+  const root = id => {
+    let key = id;
+    while (links.has(key)) key = links.get(key);
+    return key;
+  };
+  const groupsOf = it => (it.memberGroups || [it.groupId]).filter(id => id != null);
+  if (cohesion === 'whole') for (const it of items) {
+    const ids = groupsOf(it);
+    for (const id of ids.slice(1)) {
+      const a = root(ids[0]), b = root(id);
+      if (a !== b) links.set(b, a);
+    }
+  }
 
   // Partition the CURRENT pool into cohesive units, largest-cube first. whole=true keeps a group as one
   // unit; whole=false makes every piece its own unit (used when a group must split to fit).
   const poolUnits = (whole) => {
     const m = new Map();
-    for (const it of pool) { const k = whole ? (it.groupId || ('__' + it.id)) : ('__' + it.id); (m.get(k) || m.set(k, []).get(k)).push(it); }
+    for (const it of pool) {
+      const key = whole ? (root(groupsOf(it)[0]) ?? it) : it;
+      if (!m.has(key)) m.set(key, []);
+      m.get(key).push(it);
+    }
     return [...m.values()].sort((a, b) => b.reduce((s, i) => s + cubeOf(i), 0) - a.reduce((s, i) => s + cubeOf(i), 0));
+  };
+
+  // Keep the multi-start search over the whole eligible batch when possible.
+  // If a dimension or weight constraint strands a group, retry independent units.
+  const packInto = c => {
+    const units = poolUnits(cohesion === 'whole');
+    let room = c.capCube - c.placedCube;
+    const subset = [];
+    for (const unit of units) {
+      const volume = unit.reduce((v, it) => v + cubeOf(it), 0);
+      if (volume > room + EPSV) continue;
+      subset.push(...unit);
+      room -= volume;
+    }
+    if (!subset.length) return;
+    packUnitInto(c, subset);
+    if (units.length > 1 && pool.length) {
+      for (const unit of poolUnits(cohesion === 'whole')) packUnitInto(c, unit);
+    }
   };
 
   // Even-fill distributor (A.1 'distribute'): hand each unit to whichever container would sit at the
@@ -107,9 +123,9 @@ export function proposeMultiPacking(items, containers, opts = {}) {
     for (const unit of poolUnits(whole)) {
       const uCube = unit.reduce((s, it) => s + cubeOf(it), 0);
       const cand = cs.filter((c) => c.capCube - c.placedCube > EPSV)
-        .sort((a, b) => (a.placedCube + uCube) / Math.max(a.capCube, EPSV) - (b.placedCube + uCube) / Math.max(b.capCube, EPSV));
+        .sort((a, b) => (a.placedCube + uCube) / Math.max(a.cube, EPSV) - (b.placedCube + uCube) / Math.max(b.cube, EPSV));
       for (const c of cand) {
-        if (whole && c.placedCube + uCube > c.capCube + EPSV) continue; // won't fit whole here → try next
+        if (c.placedCube + uCube > c.capCube + EPSV) continue; // won't fit whole here → try next
         if (packUnitInto(c, unit)) break;
       }
     }
@@ -122,48 +138,60 @@ export function proposeMultiPacking(items, containers, opts = {}) {
     distributeUnits(cohesion === 'whole');
   } else {
     // Load-first (sequential): fill each container to its cap in list order, spill forward.
-    cs.forEach((c, i) => { onStep(`Packing ${c.truck.label}…`, (i + 1) / (cs.length + 1)); packInto(c, Infinity); });
+    cs.forEach((c, i) => { onStep(`Packing ${c.truck.label}…`, (i + 1) / (cs.length + 1)); packInto(c); });
   }
 
-  // Keep-whole is a PREFERENCE, not a hard drop. A group larger than EVERY container's remaining cube
-  // never gets offered whole, so it would otherwise strand entirely (0 placed) even when the containers
-  // have ample room across them. Fall back to a split fill for whatever the whole passes left behind —
-  // groups that DID fit whole already went whole; only the un-loadable remainder now splits.
-  if (cohesion === 'whole' && pool.length) {
-    if (fillStrategy === 'distribute') distributeUnits(false); // keep balancing while splitting the remainder
-    else for (const c of cs) packInto(c, Infinity, 'split');
-  }
-
-  // Auto-add (A.4/A.5): only once every listed container has hit its cap and leftovers remain. Works even
-  // with ZERO starting containers — "All + auto-add" builds the whole fleet from nothing.
+  // Strict cohesion leaves an unplaceable group staged. The dialog offers a
+  // separate split trial. Count preallocated and residual bins against ONE limit.
   if (opts.autoAdd && pool.length) {
     const max = opts.autoAdd.max ?? 20;
-    const reflow = () => { if (fillStrategy === 'distribute') { distributeUnits(cohesion === 'whole'); if (cohesion === 'whole' && pool.length) distributeUnits(false); } };
-    // Distribute needs several empty bins at once to balance across, so estimate the fleet size and add
-    // them up front (over-estimated empties get pruned below). Load-first just spills one bin at a time.
-    if (fillStrategy === 'distribute') {
-      const sample = opts.autoAdd.make();
-      const scube = sample ? sample.l * sample.w * sample.h : 0;
-      const poolCube = pool.reduce((s, it) => s + cubeOf(it), 0);
-      const head = cs.reduce((s, c) => s + Math.max(0, c.capCube - c.placedCube), 0);
-      let n = scube > EPSV ? Math.ceil((poolCube - head) / (scube * 0.9)) : 0; // assume ~90% usable cube
-      n = Math.max(0, Math.min(n, max));
-      for (let k = 0; k < n; k++) { const spec = opts.autoAdd.make(); if (!spec) break; onStep(`Adding trailer ${k + 1}…`, 0.6); cs.push(makeRecord(spec, { created: true })); }
-      reflow();
+    const cycle = Math.max(1, opts.autoAdd.cycle || 1);
+    let created = 0, stalled = 0;
+    const add = () => {
+      if (created >= max) return null;
+      const spec = opts.autoAdd.make();
+      if (!spec) return null;
+      const c = makeRecord(spec, { created: true });
+      cs.push(c);
+      created++;
+      onStep('Adding trailer ' + created + '…', 0.8);
+      return c;
+    };
+    if (fillStrategy === 'distribute' && max > 0) {
+      // Use the first selected type as a real bin, never consume it as a sample.
+      let needed = pool.reduce((v, it) => v + cubeOf(it), 0);
+      do {
+        const c = add();
+        if (!c || c.cube <= EPSV) break;
+        needed -= c.cube;
+      } while (needed > EPSV);
+      distributeUnits(cohesion === 'whole');
+      for (const c of cs.filter(c => c.created)) stalled = c.placements.length ? 0 : stalled + 1;
     }
-    // Residual (or the whole load, for load-first): keep adding one trailer at a time until placed/stuck.
-    let guard = 0;
-    while (pool.length && guard++ < max) {
-      const spec = opts.autoAdd.make(); if (!spec) break;
-      onStep(`Auto-adding ${spec.label || 'a container'}…`, 0.95);
-      const nc = makeRecord(spec, { created: true });
-      cs.push(nc);
+    while (pool.length && stalled < cycle) {
+      const c = add();
+      if (!c) break;
       const before = pool.length;
-      if (fillStrategy === 'distribute') reflow(); else packInto(nc, Infinity);
-      if (pool.length === before) { if (!nc.placements.length) cs.pop(); break; } // no progress → drop the dead bin
+      if (fillStrategy === 'distribute') distributeUnits(cohesion === 'whole');
+      else packInto(c);
+      stalled = pool.length === before ? stalled + 1 : 0;
     }
     // Prune any pre-added trailers that ended up empty (fleet over-estimate).
     for (let i = cs.length - 1; i >= 0; i--) if (cs[i].created && cs[i].placements.length === 0) cs.splice(i, 1);
+  }
+
+  // An empty deck has only a nose extreme point. Translate the completed
+  // arrangement as a rigid body toward the support midpoint, never shifting
+  // the operator's freight or sacrificing a space needed by the next unit.
+  if (pack.strategy === 'distribute') for (const c of cs) {
+    if (!c.placements.length || c.existing.length !== c.placements.length) continue;
+    const cg = centerOfGravity(c.truck, c.existing);
+    if (!cg) continue;
+    const target = lengthProfile(c.truck, c.existing).ideal;
+    const end = c.truck.l - (c.truck.margins?.tail ?? 0);
+    const room = c.existing.reduce((v, r) => Math.min(v, end - r.placement.x - footprint(r.item, r.placement.rot).w), Infinity);
+    const dx = Math.max(0, Math.min(target - cg.x, room - EPSV));
+    if (dx > EPSV) for (const p of c.placements) p.x += dx;
   }
 
   const placements = cs.flatMap((c) => c.placements);

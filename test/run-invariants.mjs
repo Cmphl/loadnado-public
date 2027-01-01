@@ -41,6 +41,7 @@ const INVARIANTS = [
   'inv-stack-height.mjs',
   'inv-autopack-valid.mjs',
   'inv-pack-score.mjs',
+  'inv-planner-audit.mjs',
 ];
 
 let allOk = true;

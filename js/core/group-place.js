@@ -105,8 +105,7 @@ export function resolveGroup({ members, truck, others = [], at, reseat = false, 
   // Validate against the RESOLVED world, so a member resting on another member counts as supported.
   // Each member goes through the SAME per-piece check a single dropped piece does (checkPiece) — this
   // loop used to write that sequence out itself, and had drifted from the single-piece copy.
-  // `palletRules` stays off: a group move has always held a pallet's walls, while a single piece may
-  // overhang one. That divergence is real and is preserved here, not fixed in passing.
+  // A group and a single carton use the same deck contact rule.
   // `collect`: keep going past the first failing member and report EVERY one (`failures`), so the
   // drag tooltip can say everything that is wrong with this landing at once. Off by default — the
   // nearest-fit search only asks "does it fit", many times per drop, and stops at the first no.
@@ -114,7 +113,7 @@ export function resolveGroup({ members, truck, others = [], at, reseat = false, 
   const failures = [];
   for (const r of rows) {
     const under = world.filter((o) => o.placement.itemId !== r.itemId);
-    const c = checkPiece({ truck, item: r.item, rot: r.rot, x: r.x, y: r.y, z: r.z, rows: under, stacking,
+    const c = checkPiece({ truck, palletRules: truck.kind === 'pallet', item: r.item, rot: r.rot, x: r.x, y: r.y, z: r.z, rows: under, stacking,
       loadOn: (b) => loadOn(b, under) });
     if (!c.valid) {
       failures.push({ itemId: r.itemId, refusals: c.refusals });

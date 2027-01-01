@@ -1,7 +1,7 @@
 // state.js — single mutable state object + change notification.
 // Mirrors the Sumari 2.0 pattern: one mutable state, callback bundles at the seams.
 
-import { footprint, footprintsOverlap, orient, rotateRectCW } from './geometry.js';
+import { footprint, footprintsOverlap, orient, rotateRectCW, whyOverRoof } from './geometry.js';
 import { pieceRect, pieceZSpan, unionRect, rectsOf, envelopeOf, rectsOverlap, rowsInZBand, rotateRowsCW } from './envelope.js';
 import { restingZ } from './stacking.js';
 import { createItem, createPlacement, createGroup } from './model.js';
@@ -232,7 +232,9 @@ export function removeGroup(groupId) {
   const label = state.groups.get(groupId)?.label || ''; // capture before delete for the history label
   return withAction({ label: 'Delete group', category: 'groups' }, () => {
     const ids = [...state.items.values()].filter((i) => i.groupId === groupId).map((i) => i.id);
-    for (const id of ids) { if (state.placements.has(id)) state.placements.delete(id); state.items.delete(id); }
+    const affected = new Set(ids.map(id => state.placements.get(id)?.truckId));
+    for (const id of ids) { state.placements.delete(id); state.items.delete(id); }
+    for (const tid of affected) if (tid != null) settleInPlace(tid);
     state.groups.delete(groupId);
     reconcileOrderState();
     emit({ type: 'group:remove', groupId, label });
@@ -245,7 +247,10 @@ export function removeGroup(groupId) {
 export function updateItem(itemId, patch) {
   const it = state.items.get(itemId);
   if (!it) return;
+  const p = state.placements.get(itemId);
+  const resized = p && ['l', 'w', 'h'].some(k => k in patch && patch[k] !== it[k]);
   Object.assign(it, patch);
+  if (resized) settleInPlace(p.truckId);
   emit({ type: 'item:update', item: it });
 }
 
@@ -284,13 +289,17 @@ export function moveToStaging(itemIds) {
  *  (on-trailer if the placement remains, else staging). Fully reversible record-keeping. */
 export function setShipped(itemIds, shipped) {
   return withAction({ label: shipped ? 'Ship' : 'Unship', category: 'lifecycle' }, () => {
+    const affected = new Set();
     let last = null;
     for (const id of itemIds) {
       const it = state.items.get(id);
       if (!it) continue;
+      const p = state.placements.get(id);
+      if (p && !!it.shipped !== !!shipped) affected.add(p.truckId);
       if (shipped && !it.shipped) { it.shipped = true; last = it; }
       else if (!shipped && it.shipped) { delete it.shipped; last = it; }
     }
+    for (const tid of affected) settleInPlace(tid);
     // The resolved load order derives fresh from manifestForTruck (which now excludes shipped), so
     // shipped pieces drop out of the sequence automatically — no override reconciliation needed here.
     if (last) emit({ type: 'item:update', item: last });
@@ -396,8 +405,12 @@ export function unplace(itemId) {
  *  bulk pallet operations (duplicatePallet, loadPalletIntoTrailer). */
 export function placeMany(placements) {
   if (!placements?.length) return;
-  for (const pl of placements) state.placements.set(pl.itemId, pl);
   const trucks = new Set(placements.map((p) => p.truckId));
+  for (const pl of placements) {
+    const prev = state.placements.get(pl.itemId);
+    if (prev) trucks.add(prev.truckId);
+    state.placements.set(pl.itemId, pl);
+  }
   for (const tid of trucks) settleInPlace(tid);
   reconcileOrderState();
   emit({ type: 'placement:set', batch: true }); // one coalesced repaint (panes react to placement:set)
@@ -628,6 +641,7 @@ export function loadPalletIntoTrailer(palletId, truckId, pos = null, rot = 0) {
   // clear its neighbours by what it ACTUALLY occupies (core/envelope.js).
   const ce = containerEnvelope(palletId);
   const height = ce.height;
+  if (whyOverRoof(truck, 0, height)) return { ok: false, reason: 'pallet exceeds trailer height' };
   const k = rot === 90 ? 1 : 0;
   // Turn the pallet's own frame first, then work entirely in the TURNED frame: the deck rect
   // (0,0,l,w) maps to (0,0,w,l), so the deck origin stays the local origin and every carton's local

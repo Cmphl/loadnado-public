@@ -44,6 +44,31 @@ export function restingZ(item, rot, x, y, rows) {
   return over.reduce((m, r) => Math.max(m, r.placement.z + r.item.h), 0);
 }
 
+// A rigid piece can bridge separated supports. Its tipping edges are the
+// convex hull of the actual contact patches. A bounding box invents corners
+// for diagonal and L-shaped supports. Return signed distance to the nearest edge.
+function supportLever(points, cx, cy) {
+  points.sort((a, b) => a.x - b.x || a.y - b.y);
+  const cross = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  const chain = pts => {
+    const out = [];
+    for (const p of pts) {
+      while (out.length > 1 && cross(out.at(-2), out.at(-1), p) <= 0) out.pop();
+      out.push(p);
+    }
+    out.pop();
+    return out;
+  };
+  const hull = chain(points).concat(chain(points.reverse()));
+  if (hull.length < 3) return -Infinity;
+  let lever = Infinity;
+  for (let i = 0; i < hull.length; i++) {
+    const a = hull[i], b = hull[(i + 1) % hull.length];
+    lever = Math.min(lever, cross(a, b, { x: cx, y: cy }) / Math.hypot(b.x - a.x, b.y - a.y));
+  }
+  return lever;
+}
+
 /**
  * Support of `item` resting at height `z`: the carried fraction of its footprint, whether its
  * centroid is over the supporting region (won't tip), and the contributing base rows.
@@ -55,10 +80,10 @@ export function supportAt(item, rot, x, y, z, rows) {
   const area = f.w * f.d;
   if (z <= EPS) return { fraction: 1, centroidOK: true, bases: [] };
   const cx = x + f.w / 2, cy = y + f.d / 2;
-  let carried = 0; const bases = [];
+  let carried = 0; const bases = [], corners = [];
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const r of rows) {
-    if (Math.abs(r.placement.z + r.item.h - z) > 0.5) continue; // top face not at this plane
+    if (Math.abs(r.placement.z + r.item.h - z) > OVERLAP_EPS) continue; // top face not at this plane
     const b = box2(r);
     const ox0 = Math.max(x, b.x), ox1 = Math.min(x + f.w, b.x + b.w);
     const oy0 = Math.max(y, b.y), oy1 = Math.min(y + f.d, b.y + b.d);
@@ -66,6 +91,7 @@ export function supportAt(item, rot, x, y, z, rows) {
     // base. Without it a piece merely standing beside another gets counted as resting on it, with a
     // carried fraction of ~0 but a non-empty `bases` — which is enough to make centroidOK true.
     if (ox1 > ox0 + OVERLAP_EPS && oy1 > oy0 + OVERLAP_EPS) {
+      corners.push({ x: ox0, y: oy0 }, { x: ox0, y: oy1 }, { x: ox1, y: oy0 }, { x: ox1, y: oy1 });
       carried += (ox1 - ox0) * (oy1 - oy0); bases.push(r);
       minX = Math.min(minX, ox0); maxX = Math.max(maxX, ox1);
       minY = Math.min(minY, oy0); maxY = Math.max(maxY, oy1);
@@ -73,8 +99,8 @@ export function supportAt(item, rot, x, y, z, rows) {
   }
   // `lever` = horizontal distance from the centroid to the nearest support edge (the tip-over
   // moment arm). Small lever + tall piece = tippy.
-  const lever = bases.length ? Math.min(cx - minX, maxX - cx, cy - minY, maxY - cy) : 0;
-  const centroidOK = bases.length > 0 && cx >= minX - EPS && cx <= maxX + EPS && cy >= minY - EPS && cy <= maxY + EPS;
+  const lever = bases.length > 1 ? supportLever(corners, cx, cy) : bases.length ? Math.min(cx - minX, maxX - cx, cy - minY, maxY - cy) : 0;
+  const centroidOK = bases.length > 0 && lever >= -EPS;
   return { fraction: area ? carried / area : 0, centroidOK, bases, lever };
 }
 

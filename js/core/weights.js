@@ -5,7 +5,7 @@
 // each piece's weight between them by lever arm. This is NOT the federal bridge formula
 // (out of scope) — it's a directional check that surfaces a badly fore/aft-biased load.
 
-import { footprint, footprintsOverlap } from './geometry.js';
+import { footprint, footprintsOverlap, OVERLAP_EPS } from './geometry.js';
 
 /** Longitudinal centre (from nose) of a placed piece. */
 function pieceCentreX(row) {
@@ -94,7 +94,7 @@ export function stackingSupports(rows) {
     let base = null, bestArea = 0;
     for (const r of rows) {
       if (r.item.id === item.id) continue;
-      if (Math.abs((r.placement.z + r.item.h) - p.z) > 0.5) continue; // top face not flush under us
+      if (Math.abs((r.placement.z + r.item.h) - p.z) > OVERLAP_EPS) continue; // top face not flush under us
       const rf = footprint(r.item, r.placement.rot);
       const rbox = { x: r.placement.x, y: r.placement.y, w: rf.w, d: rf.d };
       if (!footprintsOverlap(box, rbox)) continue;
